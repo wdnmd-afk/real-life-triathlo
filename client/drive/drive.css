@@ -1,0 +1,159 @@
+.play.driving {
+  --edge: 22px;
+  --hud-top: max(var(--edge), env(safe-area-inset-top));
+  --hud-right: max(var(--edge), env(safe-area-inset-right));
+  --hud-left: max(var(--edge), env(safe-area-inset-left));
+  --shadow: 0 3px 0 #0d3439, 0 6px 14px #183e4433;
+  height: 100dvh;
+  grid-template-rows: minmax(216px, 1fr) auto;
+  background: #285154;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.play.driving header {
+  position: absolute;
+  left: auto;
+  right: var(--hud-right);
+  top: var(--hud-top);
+  gap: 9px;
+  padding: 0;
+  background: none;
+}
+.driving header .date, .driving header button, .overview-toggle {
+  box-shadow: var(--shadow);
+  min-height: 48px;
+  padding: 0 15px;
+}
+.driving header .pause, .driving .overview-toggle {
+  width: 48px;
+  padding: 0;
+  border-radius: 50%;
+}
+.city-view { position: relative; min-height: 0; overflow: hidden; }
+.street-map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.driving .overview-toggle {
+  position: absolute;
+  right: var(--hud-right);
+  top: calc(var(--hud-top) + 60px);
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+}
+.driving .overview-toggle[aria-pressed=true], .driving .overview-toggle:hover { background: var(--sun); }
+.directions-panel {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  position: absolute;
+  left: var(--hud-left);
+  top: var(--hud-top);
+  padding: 14px 22px 14px 14px;
+  width: 298px;
+  background: var(--ink);
+  box-shadow: var(--shadow);
+  border-radius: 8px;
+  pointer-events: none;
+}
+.maneuver {
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: var(--sun);
+  border-radius: 50%;
+}
+.directions-panel h2 { font-size: 22px; line-height: 1.6; }
+.directions-panel small, .comfort { color: var(--sun); font-size: 14px; font-weight: 700; }
+.road-info { color: #b7d9d4; font-size: 14px; }
+.cockpit {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto auto minmax(0,1fr) auto;
+  gap: 32px;
+  padding: 19px var(--hud-right) max(22px,env(safe-area-inset-bottom)) var(--hud-left);
+  background: var(--ink);
+  border-top: 4px solid #f5cd5e;
+  box-shadow: 0 -7px 20px #173a3e26;
+  z-index: 1;
+  touch-action: none;
+}
+.speedometer { width: 125px; color: var(--paper); white-space: nowrap; }
+.speedometer strong { font: 800 43px/1 'Arial', sans-serif; display: inline-block; min-width: 2ch; text-align: right; }
+.speedometer small { color: var(--muted); font-size: 14px; margin-left: 6px; }
+.tach { margin-top: 8px; height: 6px; background: #42706d; transform: skew(-20deg); }
+.tach i { display: block; height: 100%; background: var(--sun); }
+.rider-note { border-left: 1px solid #487470; padding-left: 30px; }
+.rider-note span { font-size: 18px; font-weight: 600; }
+.comfort { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+.turns, .pedals { display: flex; gap: 10px; }
+.cockpit button {
+  height: 64px;
+  border-radius: 8px;
+  font-size: 18px;
+  box-shadow: 0 4px 0 #0a2b31, inset 0 1px 0 #ffffff35;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.cockpit button svg { pointer-events: none; }
+.turns button { width: 66px; padding: 0; }
+.pedals { width: 256px; }
+.pedals button { flex: 1; padding: 0; }
+.cockpit .gas { background: var(--sun); color: var(--ink); }
+.cockpit .brake { border: 2px solid #ffac87; color: #ffe4cd; background: #4a4442; }
+.cockpit button[aria-pressed=true] { color: var(--ink); background: #98efd7; box-shadow: inset 0 3px 0 #25555966; transform: translateY(3px); }
+.cockpit .brake[aria-pressed=true] { background: #ffac87; }
+@media (max-width: 1050px), (max-height: 560px) {
+  .play.driving { --edge: 13px; }
+  .cockpit { padding-block: 12px max(16px,env(safe-area-inset-bottom)); gap: 15px; }
+  .rider-note { padding-left: 12px; }
+  .rider-note span { font-size: 15px; }
+  .speedometer { width: 89px; }
+  .speedometer strong { font-size: 33px; }
+  .cockpit button { height: 55px; font-size: 16px; }
+  .turns, .pedals { gap: 8px; }
+  .turns button { width: 53px; }
+  .pedals { width: 195px; }
+}
+@media (max-width: 800px), (max-height: 500px) {
+  .play.driving { --edge: 9px; }
+  .driving header button, .driving header .date { min-height: 44px; padding: 0 10px; gap: 6px; }
+  .driving header .pause, .driving .overview-toggle { min-height: 44px; width: 44px; }
+  .driving .overview-toggle { top: calc(var(--hud-top) + 54px); }
+  .directions-panel { width: 220px; padding: 9px; gap: 10px; }
+  .maneuver { height: 43px; width: 43px; }
+  .maneuver svg { width: 26px; }
+  .directions-panel h2 { font-size: 17px; line-height: 1.4; }
+  .road-info, .directions-panel small { font-size: 12px; }
+  .rider-note { border: none; padding: 0; }
+  .comfort { font-size: 12px; margin-bottom: 1px; }
+  .rider-note span { font-size: 14px; }
+  .cockpit { gap: 10px; }
+}
+@media (max-width: 710px) {
+  .driving header .date { display: none; }
+  .cockpit { grid-template-columns: 1fr auto 1fr; gap: 8px; }
+  .rider-note { grid-column: 1/-1; grid-row: 1; display: flex; justify-content: center; gap: 10px; align-items: center; min-height: 22px; }
+  .turns button { width: 46px; }
+  .pedals { justify-self: end; width: 158px; }
+  .pedals button { gap: 4px; font-size: 14px; }
+  .pedals svg { width: 19px; }
+  .speedometer { width: 77px; }
+  .speedometer strong { font-size: 28px; }
+  .speedometer small { font-size: 12px; margin-left: 3px; }
+  .cockpit { padding-block: 7px max(12px,env(safe-area-inset-bottom)); }
+}
+@media (max-width: 520px) {
+  .driving header { flex-direction: column-reverse; align-items: flex-end; }
+  .driving header button:not(.pause) { font-size: 13px; padding: 0 7px; }
+  .driving header button:not(.pause) svg:last-child { display: none; }
+  .driving .overview-toggle { top: calc(var(--hud-top) + 108px); }
+  .cockpit { grid-template-columns: 1fr auto; gap: 11px 6px; padding-top: 10px; }
+  .rider-note { grid-column: 1; display: block; padding-left: 5px; }
+  .speedometer { grid-column: 2; grid-row: 1; justify-self: end; margin-right: 5px; }
+  .cockpit button { height: 52px; }
+  .turns button { width: 44px; }
+  .pedals { width: 144px; }
+  .pedals button:not(.primary) { flex-direction: column; font-size: 12px; gap: 1px; }
+}

@@ -35,10 +35,11 @@ onMounted(() => send())
     <header>
       <div class='date'><Sun :size='21'/>{{ week[game.day] }} · {{ slots[game.slot] }}</div>
       <button title='收支账本' aria-label='收支账本' @click='open("ledger")'><Wallet :size='21'/>¥{{ game.cash }}<BookOpen :size='17'/></button>
-      <h1>跑完这单就回家</h1>
+      <h1 v-if='!drive'>跑完这单就回家</h1>
       <button class='pause' title='暂停' aria-label='暂停' @click='open("pause")'><Pause fill='currentColor'/></button>
     </header>
-    <Road v-if='drive' :key='drive' :stage='drive' :stool='game.stool' :locked='locked' @action='send'/>
+    <!-- 跨标签页读回的另一单可能处于同一阶段；只在存档版本变化时重建驾驶状态。 -->
+    <Road v-if='drive' :key='`${drive}:${game.version}`' :stage='drive' :slot='game.slot' :stool='game.stool' :locked='locked' @action='send'/>
     <Gate v-else :key='game.version' :game='game' :locked='locked' @action='send' @restart='open("restart")'/>
     <dialog ref='modal' aria-labelledby='modal-title' @cancel.prevent='close'>
       <button class='dismiss' title='关闭' aria-label='关闭' @click='close'><X/></button>

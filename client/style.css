@@ -91,7 +91,7 @@ h1 {
 .speech small { font-size: 16px; font-weight: 700; color: var(--sun); margin-bottom: 6px; }
 h2 { font-size: 25px; line-height: 1.4; }
 p { margin-top: 6px; color: var(--muted); line-height: 1.55; }
-.roles, .actions, .directions { display: flex; gap: 12px; flex-wrap: wrap; }
+.roles, .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .roles { flex: 1; max-width: 780px; }
 .roles button {
   flex: 1;
@@ -109,18 +109,6 @@ p { margin-top: 6px; color: var(--muted); line-height: 1.55; }
 .rest button { padding: 5px 10px; min-height: 44px; background: transparent; }
 .ticket { animation: paper .35s ease-out; }
 @keyframes paper { from { opacity: 0; translate: 0 14px; } }
-.driving { grid-template-rows: auto minmax(0,1fr) auto; background: #a7d28a; }
-.driving header { position: static; padding: 10px 4%; background: var(--ink); }
-.driving header button { background: #275b5c; }
-.street { position: relative; min-height: 230px; }
-.street svg { display: block; position: absolute; width: 100%; height: 100%; }
-.vehicle { transition: transform .6s cubic-bezier(.35,0,.4,1); }
-.directions button { width: 60px; height: 60px; padding: 0; }
-.parking { min-width: 225px; }
-.parking button { width: 100%; }
-.meter { position: relative; background: #829e94; height: 13px; margin: 0 4px 15px; }
-.meter::before { content: ''; position: absolute; inset: 0 32%; background: var(--sun); }
-.meter i { position: absolute; width: 5px; top: -5px; bottom: -5px; background: white; border: 1px solid #153c40; }
 dialog {
   color: var(--ink);
   background: var(--paper);
@@ -142,21 +130,18 @@ dialog button:not(.dismiss) { width: 100%; margin-top: 10px; }
 @media (max-width: 1050px) {
   .strip { padding: 14px 3%; gap: 12px; min-height: 116px; }
   .roles button { gap: 7px; font-size: 16px; padding: 10px 8px; }
-  .roles, .actions, .directions { gap: 8px; }
+  .roles, .actions { gap: 8px; }
   .speech small { font-size: 14px; }
   h2 { font-size: 20px; }
   .work .speech { max-width: 200px; }
   .actions button { padding: 10px; }
-  .directions button { width: 50px; height: 50px; }
 }
 @media (max-width: 820px), (max-height: 540px) {
-  header, .driving header { top: 8px; gap: 7px; }
+  header { top: 8px; gap: 7px; }
   .date, header button { padding: 6px 10px; min-height: 44px; font-size: 15px; }
   h1 { display: none; }
   .pause { width: 44px; margin-left: auto; }
   .gate { min-height: 230px; }
-  .street { min-height: 185px; }
-  .driving header { padding-block: 4px; }
   .strip { min-height: 90px; padding: 8px 2%; }
   .work .speech { max-width: 160px; }
   .roles button { flex-direction: column; padding: 7px 5px; text-align: center; }
@@ -169,7 +154,7 @@ dialog button:not(.dismiss) { width: 100%; margin-top: 10px; }
 }
 @media (max-width: 650px) {
   .play { grid-template-rows: auto minmax(225px,1fr) auto; }
-  header, .driving header { position: static; background: var(--ink); padding: 9px 3%; }
+  header { position: static; background: var(--ink); padding: 9px 3%; }
   .gate { background: #9ed9d2; }
   .gate > svg { width: 124%; left: -12%; }
   .gate.awning > svg { left: -23%; }
@@ -180,10 +165,8 @@ dialog button:not(.dismiss) { width: 100%; margin-top: 10px; }
   .roles button { padding: 14px 3px; }
   .roles button svg { width: 28px; height: 28px; }
   .roles small { font-size: 13px; }
-  .rest, .actions, .directions { display: flex; flex-wrap: wrap; justify-content: center; }
+  .rest, .actions { display: flex; flex-wrap: wrap; justify-content: center; }
   .actions button { flex: 1; }
-  .directions button { width: 56px; height: 56px; }
-  .parking { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

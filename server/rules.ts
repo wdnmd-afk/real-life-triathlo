@@ -64,7 +64,7 @@ export function advance(g: Game, action: Action): Game | null {
       return g
     case 'hospital':
       if (action === 'smooth') return pay(g, 'taxi', true, '方姨说，今天这杯豆浆一滴也没洒。')
-      if (action === 'hard') return pay(g, 'taxi', false, '最后一脚刹车有点急，没拿到平稳奖。')
+      if (action === 'hard') return pay(g, 'taxi', false, '一路有些颠簸，方姨扶着豆浆下了车。这次没拿到平稳奖。')
       return null
     case 'kitchen':
       if (action !== 'collect') return null

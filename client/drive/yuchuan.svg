@@ -1,0 +1,241 @@
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='1920' height='1160' viewBox='0 0 1920 1160'>
+  <title>榆川 · 槐安里与东岸</title>
+  <defs>
+    <!-- 同名交点必须在每条经过它的折线上显式出现。出行图直接读取这些坐标。 -->
+    <g id='streets'>
+      <polyline data-road='学府路' points='180,160 550,160 950,160'/>
+      <polyline data-road='东堤街' points='1380,160 1740,160'/>
+      <polyline data-road='槐安路' points='180,435 550,435 750,435 950,435'/>
+      <polyline data-road='望江桥' points='950,435 1380,435'/>
+      <polyline data-road='文昌街' points='1380,435 1740,435'/>
+      <polyline data-road='市集街' points='180,725 360,725 550,725 950,725'/>
+      <polyline data-road='仁和路' points='1380,725 1560,725 1740,725'/>
+      <polyline data-road='南环路' points='180,1000 350,1000 550,1000 950,1000'/>
+      <polyline data-road='白鹭桥' points='950,1000 1380,1000'/>
+      <polyline data-road='东站路' points='1380,1000 1740,1000'/>
+      <polyline data-road='青石街' points='180,160 180,435 180,725 180,1000'/>
+      <polyline data-road='西园路' points='550,160 550,435'/>
+      <polyline data-road='菜场路' points='550,725 550,1000'/>
+      <polyline data-road='榕树路' points='950,160 950,435 950,725 950,1000'/>
+      <polyline data-road='东滨路' points='1380,160 1380,435 1380,725 1380,1000'/>
+      <polyline data-road='杏林路' points='1740,160 1740,435 1740,725 1740,1000'/>
+    </g>
+    <polyline id='cycle' data-road='骑行巷' points='550,435 550,725'/>
+    <pattern id='lawn' width='83' height='72' patternUnits='userSpaceOnUse'>
+      <path d='M0 0h83v72H0Z' fill='#afce8a'/>
+      <path d='M15 22l3 5 3-7M59 55l2 5 4-5' fill='none' stroke='#8fb976' stroke-width='2'/>
+      <circle cx='45' cy='8' r='1.8' fill='#dfdf8a'/><circle cx='6' cy='56' r='1.6' fill='#eef1b8'/>
+    </pattern>
+    <pattern id='water' width='104' height='100' patternUnits='userSpaceOnUse'>
+      <rect width='104' height='100' fill='#63c6c6'/>
+      <path d='M5 10h26m4 0h6M50 46h32m-25 5h11M21 79h18' stroke='#a6e2d6' stroke-width='3' stroke-linecap='round'/>
+      <path d='M27 29h29m10 53h13M1 62h11' stroke='#4bb5b7' stroke-width='3' stroke-linecap='round'/>
+    </pattern>
+    <pattern id='pave' width='28' height='28' patternUnits='userSpaceOnUse'>
+      <rect width='28' height='28' fill='#eedbb4'/><path d='M0 28V0h28' fill='none' stroke='#d7c89e' stroke-width='1.4'/>
+    </pattern>
+    <pattern id='glass' width='22' height='25' patternUnits='userSpaceOnUse'>
+      <rect width='22' height='25' fill='#f1c99b'/><path d='M4 5h15v14H4Z' fill='#54818a'/><path d='M4 19h15' stroke='#fff1ca' stroke-width='3'/>
+      <path d='M5 5h13l-9 7H5Z' fill='#82b1af'/>
+    </pattern>
+    <pattern id='roof' width='8' height='10' patternUnits='userSpaceOnUse'>
+      <path d='M4 0v10' stroke='#692833' stroke-width='1.6' opacity='.18'/>
+    </pattern>
+    <g id='tree'>
+      <ellipse cx='9' cy='10' rx='22' ry='19' fill='#3c7955' opacity='.45'/>
+      <path d='M-10 15C-28 15-27-7-18-9Q-14-26 4-21Q21-24 20-8Q31 9 14 16Q6 26-10 15Z' fill='#296d59' stroke='#336750' stroke-width='2'/>
+      <path d='M-18 7Q-29-6-14-13Q-8-27 4-19Q19-21 19-4Q16 10 5 7Q-5 18-18 7' fill='#5aaa69'/>
+      <path d='M-18-6q1-9 10-9Q-3-24 9-14Q7-6 0-7Q-9 4-18-6' fill='#a0d563'/>
+      <path d='M-13-8l3-3m12 13 3-3' stroke='#dbe870' stroke-width='3' stroke-linecap='round'/>
+    </g>
+    <g id='grove'>
+      <use xlink:href='#tree'/><use xlink:href='#tree' transform='translate(36 -5) scale(1.17)'/>
+      <use xlink:href='#tree' transform='translate(12 17) scale(.8)'/>
+    </g>
+    <g id='avenue'>
+      <use xlink:href='#tree'/><use xlink:href='#tree' x='55'/><use xlink:href='#tree' x='110'/><use xlink:href='#tree' x='165'/>
+    </g>
+    <g id='house' stroke-linejoin='round'>
+      <path d='M0 0h106l19 19v83H21L0 85Z' fill='#526642' opacity='.32'/>
+      <path d='M0 0h104v87H0Z' stroke='#725e53' stroke-width='2.5' fill='url(#glass)'/>
+      <path d='M-5-3h114v54H-5Z' fill='currentColor' stroke='#76574e' stroke-width='2.5'/>
+      <path d='M-4-1h112L87 22H17Z' fill='#fff2ae' opacity='.45'/>
+      <path d='M-4 50l22-27h68l22 27' fill='#79403c' opacity='.18'/>
+      <path d='M-4-1h112v52H-4Z' fill='url(#roof)'/>
+      <path d='M-4 0l22 23h69L108 0M18 23-4 49m91-26 21 26' fill='none' stroke='#75483a' opacity='.5' stroke-width='2'/>
+      <path d='M17 21h70M-3 49h110' stroke='#fff2be' stroke-width='3'/>
+      <path d='M40 68h24v20H40Z' fill='#375866'/><path d='M36 67h32M40 88h24' stroke='#ffedbe' stroke-width='5'/>
+      <path d='M78 8h13v13H78Z' fill='#835149'/><path d='M76 4h16v10H76Z' fill='#ffe2ad'/>
+    </g>
+    <g id='villa'>
+      <path d='M0 0h239v146H0Z' fill='url(#pave)'/>
+      <use xlink:href='#house' x='4' y='6' color='#e77b54'/><use xlink:href='#house' x='128' y='6' color='#438c8a'/>
+      <use xlink:href='#tree' x='8' y='92'/><use xlink:href='#tree' x='115' y='96'/><use xlink:href='#tree' x='233' y='97'/>
+      <path d='M38 116h52m63 0h46' stroke='#cead77' stroke-width='6'/>
+      <path d='M0 141h100m35 0h104' stroke='#55895b' stroke-width='10'/><path d='M0 138h100m35 0h104' stroke='#8cba60' stroke-width='6'/>
+    </g>
+    <g id='vents'>
+      <rect width='49' height='25' x='3' y='5' rx='2' fill='#887c6c'/>
+      <rect width='49' height='25' rx='2' fill='#fff4d8' stroke='#907e6b' stroke-width='2'/>
+      <circle cx='12' cy='12' r='8' fill='#86a19a'/><circle cx='36' cy='12' r='8' fill='#86a19a'/>
+      <path d='M5 10h14m-14 5h14m10-5h14m-14 5h14' stroke='#d6dfcb' stroke-width='2'/>
+    </g>
+    <g id='shop'>
+      <path d='M0 0h197l14 14v104H17Z' fill='#5a623b' opacity='.37'/>
+      <rect width='197' height='107' rx='2' fill='#fce7bc' stroke='#725f54' stroke-width='3'/>
+      <path d='M5 5h187v55H5Z' fill='#d7b48f'/><path d='M10 10h174v46H10Z' fill='#f2d4a9'/>
+      <use xlink:href='#vents' x='18' y='16'/><use xlink:href='#vents' x='77' y='16'/>
+      <path d='M10 77H187v25H10Z' fill='#4a7983'/><path d='M16 79h30L27 98H16Zm104 0h36l-18 19h-18Z' fill='#7cb5b6'/>
+      <path d='M52 80v23m27-23v23m31-23v23m53-23v23' stroke='#e6dcc0' stroke-width='4'/>
+      <path d='M-4 57h205v23H-4Z' fill='currentColor' stroke='#725c4f' stroke-width='2'/>
+      <path d='M4 69h188' stroke='#fff3cf' stroke-dasharray='12 12' stroke-width='21'/>
+      <path d='M-4 77h205v6H-4Z' opacity='.24' fill='#6b4437'/>
+    </g>
+    <g id='car'>
+      <rect x='-16' y='-7' width='42' height='23' rx='8' fill='#193d47' opacity='.43'/>
+      <rect x='-21' y='-11' width='42' height='22' rx='7' fill='currentColor' stroke='#214755' stroke-width='2'/>
+      <path d='M-15-8h24l4 15h-28Z' fill='#2e596a'/><path d='M-9-8H4V8H-9Z' fill='currentColor'/>
+      <path d='M-17-8h32' stroke='#fff7e2' stroke-width='2'/>
+    </g>
+    <g id='lot'>
+      <rect width='240' height='56' fill='#82928b'/><path d='M7 3v46h226V3m-38 0v46m-38-46v46m-38-46v46M81 3v46M43 3v46' stroke='#ffeec0' fill='none' stroke-width='2'/>
+      <use xlink:href='#car' transform='translate(24 26) rotate(90)' color='#f3eee1'/><use xlink:href='#car' transform='translate(62 23) rotate(90)' color='#eda454'/>
+      <use xlink:href='#car' transform='translate(176 26) rotate(90)' color='#92bccc'/><use xlink:href='#car' transform='translate(214 23) rotate(90)' color='#ef7653'/>
+    </g>
+    <g id='court'>
+      <rect width='225' height='133' rx='8' fill='#438f79' stroke='#e6d9a6' stroke-width='5'/>
+      <g fill='none' stroke='#fef1cf' stroke-width='3'>
+        <path d='M11 11h203v111H11ZM112 11v111'/><circle cx='112' cy='66' r='20'/>
+        <path d='M11 19a50 50 0 0 1 0 95M214 19a50 50 0 0 0 0 95'/>
+        <path d='M11 46h35v40H11ZM214 46h-35v40h35Z' fill='#df825a'/>
+      </g>
+    </g>
+    <g id='park'>
+      <path d='M0 0h266v166H0Z' fill='#90c073'/>
+      <path d='M0 64C32 65 34 21 108 31S222 76 264 66M113 28Q47 141 131 166M191 58Q135 165 255 148' stroke='#f5dfb1' stroke-width='15' fill='none'/>
+      <path d='M114 66q24-28 48 6t-10 62q-37 12-51-13t13-55Z' fill='url(#water)' stroke='#fff0c1' stroke-width='5'/>
+      <use xlink:href='#grove' x='19' y='19'/><use xlink:href='#grove' x='25' y='122'/>
+      <use xlink:href='#grove' x='200' y='25'/><use xlink:href='#tree' x='222' y='116'/>
+    </g>
+    <g id='sail'><path d='M-15 17h30l-7 11H-7Z' fill='#2c7883'/><path d='M-1 14h-18L-1-24ZM3 14h14L3-11Z' fill='#fffbe3'/><path d='M-5 10h-9l9-21Z' fill='#ff9661'/></g>
+    <g id='banks'>
+      <use xlink:href='#grove' x='1034'/><use xlink:href='#grove' x='1260' y='60'/>
+      <use xlink:href='#tree' x='1035' y='105'/><use xlink:href='#tree' x='1288' y='158'/>
+      <use xlink:href='#tree' x='1045' y='198'/><use xlink:href='#grove' x='1260' y='251'/>
+    </g>
+    <path id='river' d='M1150-90C1107 180 1210 303 1165 540S1120 830 1174 1030L1204 1200'/>
+    <g id='bridge'>
+      <path d='M1030-47h271v113H1030Z' fill='#277a86' opacity='.49'/>
+      <path d='M1030-55h270v110H1030Z' fill='#f4ddaa' stroke='#a29673' stroke-width='3'/>
+      <path d='M1024-54h282m-282 108h282' stroke='#746b5d' stroke-width='9'/>
+      <path d='M1024-54h282m-282 108h282' stroke='#ffeac6' stroke-width='8' stroke-dasharray='14 8'/>
+    </g>
+  </defs>
+  <rect width='1920' height='1160' fill='url(#lawn)'/>
+  <g fill='none'>
+    <use xlink:href='#river' stroke='#fae6bf' stroke-width='211'/><use xlink:href='#river' stroke='#498b85' stroke-width='178'/>
+    <use xlink:href='#river' stroke='url(#water)' stroke-width='166'/>
+  </g>
+  <use xlink:href='#sail' x='1145' y='142'/><use xlink:href='#sail' x='1205' y='310'/><use xlink:href='#sail' x='1118' y='655'/><use xlink:href='#sail' x='1172' y='862'/>
+  <use xlink:href='#banks' y='54'/><use xlink:href='#banks' y='506'/>
+  <g stroke-linecap='round' stroke-linejoin='round' fill='none'>
+    <use xlink:href='#streets' stroke='#94a278' stroke-width='113'/>
+    <use xlink:href='#streets' stroke='url(#pave)' stroke-width='108'/>
+    <use xlink:href='#cycle' stroke='#638968' stroke-width='43'/><use xlink:href='#cycle' stroke='#ebc097' stroke-width='36'/>
+    <use xlink:href='#cycle' stroke='#fffce5' stroke-width='3' stroke-dasharray='6 11'/>
+    <use xlink:href='#bridge' y='435'/><use xlink:href='#bridge' y='1000'/>
+    <use xlink:href='#streets' stroke='#fff8dc' stroke-width='81'/>
+    <use xlink:href='#streets' stroke='#455567' stroke-width='75'/>
+    <use xlink:href='#streets' stroke='#59697b' stroke-width='66'/>
+    <use xlink:href='#streets' stroke='#ffe9a7' stroke-width='2.3' stroke-dasharray='17 16'/>
+  </g>
+  <defs>
+    <g id='crosswalk'>
+      <path d='M-10-30h20M-10-20h20M-10-10h20M-10 0h20M-10 10h20M-10 20h20M-10 30h20' stroke='#fff5d8' stroke-width='5'/>
+    </g>
+    <g id='cross'>
+      <rect x='-34' y='-34' width='68' height='68' fill='#59697b'/>
+      <use xlink:href='#crosswalk' x='-55'/><use xlink:href='#crosswalk' x='55'/>
+      <use xlink:href='#crosswalk' transform='translate(0 55) rotate(90)'/><use xlink:href='#crosswalk' transform='translate(0 -55) rotate(90)'/>
+    </g>
+    <g id='riverside'>
+      <use xlink:href='#grove' x='29' y='0'/><use xlink:href='#house' transform='translate(4 46) scale(.93)' color='#658b9b'/>
+      <use xlink:href='#tree' x='49' y='151'/><use xlink:href='#tree' x='93' y='165'/>
+    </g>
+    <g id='side'>
+      <use xlink:href='#riverside' y='24'/><use xlink:href='#riverside' y='238'/><use xlink:href='#riverside' y='449'/>
+      <use xlink:href='#riverside' y='664'/><use xlink:href='#riverside' y='870'/><use xlink:href='#grove' y='1112'/>
+    </g>
+    <g id='sidewalk'>
+      <use xlink:href='#grove' x='60' y='60'/><use xlink:href='#house' x='185' color='#e37e55'/>
+      <use xlink:href='#house' x='313' color='#e28b54'/><use xlink:href='#tree' x='309' y='85'/>
+      <use xlink:href='#grove' x='471' y='69'/><use xlink:href='#shop' transform='translate(570 -10)' color='#3f9f92'/>
+      <use xlink:href='#avenue' x='811' y='58'/><use xlink:href='#tree' x='1317' y='69'/>
+      <use xlink:href='#house' x='1393' color='#6396ad'/><use xlink:href='#house' x='1524' color='#d17c6c'/>
+      <use xlink:href='#grove' x='1660' y='61'/><use xlink:href='#tree' x='1752' y='58'/>
+    </g>
+    <g id='stall'>
+      <path d='M0 0h46v29H0Z' fill='#ac6244'/><path d='M-3-7h52v29H-3Z' fill='currentColor' stroke='#9c6047' stroke-width='2'/>
+      <path d='M0 7h46' stroke='#fff3c9' stroke-width='26' stroke-dasharray='8 8'/>
+    </g>
+    <g id='red-street'>
+      <use xlink:href='#stall' color='#ee6654'/><use xlink:href='#stall' x='60' color='#eca53c'/>
+      <use xlink:href='#stall' x='120' color='#539288'/><use xlink:href='#stall' x='180' color='#df604d'/>
+    </g>
+    <g id='shelter'>
+      <path d='M0 0h74v43H0Z' fill='#cadec5' stroke='#42635d' stroke-width='3'/>
+      <path d='M8 16h58v19H8Z' fill='#35676b'/><path d='M-6-4h86v24H-6Z' fill='#3285a8' stroke='#255874' stroke-width='3'/>
+      <path d='M0 8h74' stroke='#77c7dc' stroke-width='19' stroke-dasharray='4 9'/>
+    </g>
+  </defs>
+  <use xlink:href='#side'/><use xlink:href='#side' x='1808'/>
+  <use xlink:href='#sidewalk'/><use xlink:href='#sidewalk' y='1067'/>
+  <use xlink:href='#cross' x='950' y='435'/><use xlink:href='#cross' x='1380' y='435'/>
+  <use xlink:href='#crosswalk' x='482' y='435'/><use xlink:href='#crosswalk' x='609' y='435'/>
+  <use xlink:href='#crosswalk' x='482' y='725'/><use xlink:href='#crosswalk' x='610' y='725'/>
+  <use xlink:href='#crosswalk' x='882' y='1000'/><use xlink:href='#crosswalk' x='1450' y='1000'/>
+  <use xlink:href='#crosswalk' transform='translate(180 653) rotate(90)'/><use xlink:href='#crosswalk' transform='translate(1740 655) rotate(90)'/>
+  <use xlink:href='#crosswalk' transform='translate(550 232) rotate(90)'/><use xlink:href='#crosswalk' transform='translate(1380 794) rotate(90)'/>
+  <use xlink:href='#villa' x='246' y='219'/>
+  <use xlink:href='#villa' transform='translate(627 214) scale(1 .82)'/>
+  <use xlink:href='#grove' x='624' y='335'/><use xlink:href='#tree' transform='translate(682 328) scale(1.37)'/>
+  <use xlink:href='#shelter' x='794' y='326'/>
+  <path d='M710 347h78v28h-13v-16h-52v16h-13Z' fill='#efcb90' stroke='#926643' stroke-width='2'/>
+  <path d='M703 343h92v11h-92Z' fill='#276860'/>
+  <use xlink:href='#court' transform='translate(1449 227)'/>
+  <use xlink:href='#grove' x='1451' y='342'/><use xlink:href='#tree' x='1659' y='241'/>
+  <use xlink:href='#shop' x='257' y='507' color='#ef6249'/>
+  <use xlink:href='#tree' x='246' y='625'/><use xlink:href='#tree' x='474' y='596'/><use xlink:href='#grove' x='450' y='522'/>
+  <path d='M288 616v40h131v-40' fill='url(#pave)'/>
+  <use xlink:href='#stall' x='426' y='634' color='#eda84a'/>
+  <use xlink:href='#park' x='618' y='497'/>
+  <g transform='translate(1445 506)'>
+    <path d='M0 0h231v146H0Z' fill='url(#pave)'/>
+    <rect x='13' y='11' width='212' height='117' rx='4' fill='#587875' opacity='.45'/>
+    <path d='M8 7h207v107H8Z' fill='#fef5d6' stroke='#517376' stroke-width='3'/>
+    <path d='M9 10h205v46H9Z' fill='#9dc4c4'/><path d='M17 76h189m-189 20h189' stroke='#4c8692' stroke-dasharray='14 5' stroke-width='13'/>
+    <use xlink:href='#vents' x='24' y='19'/><use xlink:href='#vents' x='150' y='19'/>
+    <path d='M78-8h66v128H78Z' fill='#fffde4' stroke='#698e88' stroke-width='3'/>
+    <path d='M104 7h15v14h14v15h-14v14h-15V36H90V21h14Z' fill='#ed6553'/>
+    <path d='M89 87h44v32H89Z' fill='#357586'/><path d='M78 83h66' stroke='#84c5c6' stroke-width='10'/>
+    <use xlink:href='#tree' x='14' y='121'/><use xlink:href='#tree' x='215' y='121'/>
+  </g>
+  <use xlink:href='#lot' x='246' y='798'/>
+  <use xlink:href='#shop' transform='translate(268 860) scale(.95 .75)' color='#418c80'/>
+  <use xlink:href='#tree' x='248' y='898'/><use xlink:href='#tree' x='483' y='899'/>
+  <use xlink:href='#red-street' x='637' y='811'/><use xlink:href='#red-street' x='637' y='906'/>
+  <path d='M640 861h216v30H640Z' fill='url(#pave)'/>
+  <use xlink:href='#tree' x='622' y='856'/><use xlink:href='#tree' x='869' y='859'/>
+  <use xlink:href='#villa' x='1444' y='790'/>
+  <g font-family='Microsoft YaHei, sans-serif' font-weight='700' text-anchor='middle' font-size='20' fill='#fff8e4'>
+    <path d='M306 301h116v31H306Zm-12 240h130v31H294Zm379-258h151v31H673Zm820 272h134v31h-134ZM293 867h124v31H293Zm402-24h111v31H695Z' fill='#1d5354'/>
+    <text x='364' y='324'>合租楼</text><text x='359' y='564'>小满面馆</text><text x='748' y='306'>槐安里 · 南门</text>
+    <text x='1560' y='578'>市立医院</text><text x='355' y='890'>租车行</text><text x='750' y='866'>早市</text>
+    <g fill='#214e47' stroke='#f9f2d5' stroke-width='5' paint-order='stroke'>
+      <text x='1158' y='383'>望江桥</text><text x='1165' y='948'>白鹭桥</text>
+      <text x='750' y='592'>榕树公园</text><text x='1560' y='891'>东站新村</text>
+    </g>
+    <text transform='translate(555 580) rotate(90)' font-size='16' fill='#734329'>骑 行 巷</text>
+    <text transform='translate(1160 731) rotate(90)' fill='#236d7c' font-size='25'>榆 川 河</text>
+  </g>
+</svg>
