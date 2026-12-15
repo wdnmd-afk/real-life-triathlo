@@ -1,0 +1,101 @@
+import { jobs, living, rent, slots, week } from '../shared/game'
+import type { Action, Game, Job } from '../shared/game'
+
+export function fresh(version = 0): Game {
+  return {
+    version, day: 0, slot: 0, shifts: 0, phase: 'home',
+    stool: 'south_gate.tree', cash: 180, debt: 0, ledger: [],
+  }
+}
+
+function pay(g: Game, job: Job, bonus: boolean, note: string) {
+  const rule = jobs[job]
+  const amount = rule.gross - rule.cost + (bonus ? rule.bonus : 0)
+  g.cash += amount
+  g.shifts++
+  g.ledger.push({ day: g.day, slot: g.slot, job, label: rule.name, amount, note })
+  // 先保留本班收据，确认后再推进时段，避免晚班结算被日结覆盖。
+  g.phase = 'receipt'
+  return g
+}
+
+function closeDay(g: Game) {
+  function debit(label: string, amount: number) {
+    g.ledger.push({ day: g.day, slot: g.slot, label, amount: -amount })
+    g.cash -= amount
+  }
+  debit('一日开销', living)
+  if (g.day === week.length - 1) {
+    debit('槐安里 · 房租', rent)
+    g.phase = 'end'
+  } else {
+    g.day++
+    g.shifts = 0
+    g.slot = 0
+    g.phase = 'home'
+  }
+  // 首周缺口记为欠款，现金不足时仍可继续接班。
+  if (g.cash < 0) {
+    g.debt -= g.cash
+    g.cash = 0
+  }
+  return g
+}
+
+// 状态来自数据库，前端只传动作。未出现在当前阶段的操作不写入存档。
+export function advance(g: Game, action: Action): Game | null {
+  if (action === 'reset') return fresh(g.version)
+  switch (g.phase) {
+    case 'home':
+      if (action === 'sleep') return closeDay(g)
+      if (action === 'skip' && g.slot < slots.length - 1) {
+        g.slot++
+        return g
+      }
+      if (g.shifts >= 2) return null
+      if (action === 'taxi') g.phase = 'pickup'
+      else if (action === 'rider') g.phase = 'kitchen'
+      else if (action === 'guard') g.phase = 'patrol'
+      else return null
+      return g
+    case 'pickup':
+      if (action !== 'arrive') return null
+      g.phase = 'hospital'
+      return g
+    case 'hospital':
+      if (action === 'smooth') return pay(g, 'taxi', true, '方姨说，今天这杯豆浆一滴也没洒。')
+      if (action === 'hard') return pay(g, 'taxi', false, '最后一脚刹车有点急，没拿到平稳奖。')
+      return null
+    case 'kitchen':
+      if (action !== 'collect') return null
+      g.phase = 'ride'
+      return g
+    case 'ride':
+      if (action !== 'arrive') return null
+      g.phase = 'door'
+      return g
+    case 'door':
+      if (action === 'message') g.phase = 'shelf'
+      else if (action === 'stay') g.phase = 'wait'
+      else return null
+      return g
+    case 'shelf':
+    case 'wait':
+      if (action !== 'deliver') return null
+      return g.phase === 'shelf'
+        ? pay(g, 'rider', true, '提前一分钟放上取餐架，连单奖保住了。')
+        : pay(g, 'rider', false, '方姨等到了车。面晚了一分钟，少拿了连单奖。')
+    case 'patrol':
+      if (action !== 'south_gate.tree' && action !== 'south_gate.awning') return null
+      g.stool = action
+      return pay(g, 'guard', false, action === 'south_gate.tree'
+        ? '交班本：红凳在榕树下，等车有阴凉。' : '交班本：红凳在蓝棚下，下雨也能坐。')
+    case 'receipt':
+      if (action !== 'next') return null
+      if (g.slot === slots.length - 1) return closeDay(g)
+      g.slot++
+      g.phase = 'home'
+      return g
+    case 'end': return null
+  }
+}
