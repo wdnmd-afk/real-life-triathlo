@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "assets": {
+    "gz-bldg-village": {
+      "version": "v004",
+      "role": "building.village",
+      "near": "/models/gz-bldg-village/v004/near.glb",
+      "dimensions_m": [11.83, 18.37, 11.7]
+    },
+    "gz-bldg-qilou": {
+      "version": "v003",
+      "role": "building.oldtown",
+      "near": "/models/gz-bldg-qilou/v003/near.glb",
+      "dimensions_m": [13.12, 15.86, 11.9]
+    },
+    "gz-bldg-haizhu": {
+      "version": "v003",
+      "role": "building.haizhu",
+      "near": "/models/gz-bldg-haizhu/v003/near.glb",
+      "dimensions_m": [16.55, 19.97, 13.14]
+    },
+    "gz-bldg-cbd": {
+      "version": "v003",
+      "role": "building.cbd",
+      "near": "/models/gz-bldg-cbd/v003/near.glb",
+      "dimensions_m": [24.4, 67.5, 24.6]
+    }
+  }
+}

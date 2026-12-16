@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "updated_at": "2026-12-16",
+  "style_direction": "guangzhou-semi-realistic-pbr",
+  "reference_root": ".data/art/references/",
+  "assets": [
+    {
+      "id": "gz-scooter-02",
+      "title": "02 · 九号基础款外卖电动车",
+      "category": "vehicle",
+      "role": "vehicle.scooter_basic",
+      "style_version": "pbr-v1",
+      "script": "tools/assets/scooter_02.py",
+      "execution_doc": "docs/execution/08-scooter-02.md",
+      "latest_draft_version": "v005",
+      "published_version": null,
+      "status": "draft_approved_pending_mid_lod",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/gz-scooter-02-ref-v1.png",
+          "asset_copy": ".data/art/gz-scooter-02/_ref/gz-scooter-02-ref-v1.png",
+          "width": 1329,
+          "height": 1183,
+          "bytes": 2432162,
+          "sha256": "5c8f5338d33083d38235ec0c9db4817ca2096b68a92738fef213994ab8f29672",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-bldg-village",
+      "title": "石牌东城中村握手楼（6层）",
+      "category": "building",
+      "role": "building.village",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/gz_buildings.py",
+      "execution_doc": "docs/execution/13-guangzhou-buildings.md",
+      "latest_draft_version": "v004",
+      "published_version": "v004",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/gz-bldg-village-ref-v1.png",
+          "asset_copy": ".data/art/gz-bldg-village/_ref/gz-bldg-village-ref-v1.png",
+          "width": 1199,
+          "height": 1312,
+          "bytes": 3316128,
+          "sha256": "0fc40bfc2d15730f15da77e492067e3c13e9464706e17fecdc9ef761d505533c",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ],
+      "key_visual_traits": [
+        "骨白小方瓷砖与窗下雨水流痕旧化",
+        "左侧首层卷帘门暖光铺面 + 墨绿米白锯齿边斜布雨棚 + 无字旧朱红灯箱",
+        "右侧首层混凝土雨棚 + 不锈钢双开防盗单元门",
+        "左侧真实内凹瓷砖阳台（带盆栽与防盗栏杆）、右侧外凸全高不锈钢防盗网窗笼与外挂空调机",
+        "天台左侧蓝彩钢瓦铁皮棚 + 不锈钢圆柱水箱 + 右侧楼梯间"
+      ]
+    },
+    {
+      "id": "gz-bldg-qilou",
+      "title": "老西关岭南骑楼（3层半）",
+      "category": "building",
+      "role": "building.oldtown",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/gz_buildings.py",
+      "execution_doc": "docs/execution/13-guangzhou-buildings.md",
+      "latest_draft_version": "v003",
+      "published_version": "v003",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/gz-bldg-qilou-ref-v1.png",
+          "asset_copy": ".data/art/gz-bldg-qilou/_ref/gz-bldg-qilou-ref-v1.png",
+          "width": 1199,
+          "height": 1312,
+          "bytes": 3545913,
+          "sha256": "cf9d08294bca7e1c8584d56fa479068d89be4e82d30e9e5d7b96960119393c05",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ],
+      "key_visual_traits": [
+        "首层三跨真半圆拱石砌柱廊（青灰石块柱础、米黄石砖柱身、灰塑雕花柱头与走廊暖光吊灯）",
+        "内退木框多格暖光趟栊玻璃店门 + 两级石阶",
+        "2-3层做旧暖赭色岭南批荡外墙 + 浅米白浮雕壁柱",
+        "弧顶木框长窗配蓝/绿/琥珀菱格满洲彩玻横眉 + 中央黑色铸铁雕花挑阳台",
+        "顶层岭南巴洛克山花牌坊与两侧宝瓶柱栏杆"
+      ]
+    },
+    {
+      "id": "gz-bldg-cbd",
+      "title": "珠江新城 CBD 现代玻璃幕墙写字楼",
+      "category": "building",
+      "role": "building.cbd",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/gz_buildings.py",
+      "execution_doc": "docs/execution/13-guangzhou-buildings.md",
+      "latest_draft_version": "v003",
+      "published_version": "v003",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/gz-bldg-cbd-ref-v1.png",
+          "asset_copy": ".data/art/gz-bldg-cbd/_ref/gz-bldg-cbd-ref-v1.png",
+          "width": 1024,
+          "height": 1536,
+          "bytes": 2903227,
+          "sha256": "49ab820eac4aadd4288b58203e05343fa00df860a3301009468cf168a96e0b80",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ],
+      "key_visual_traits": [
+        "双层挑高干挂浅暖灰石材裙房柱廊 + 通透暖光玻璃大堂 + 斜拉索大跨度不锈钢玻璃入口雨棚",
+        "高反射蓝灰幕墙玻璃（隐约透出室内楼层天花灯带与办公纵深）+ 炭灰明框竖肋与楼层横梁",
+        "中段深灰金属百叶避难机电层 + 四角浅灰石材包边柱",
+        "高区双级阶梯退台收分 + 顶部深灰横百叶机电塔冠与暖白细轮廓灯槽"
+      ]
+    },
+    {
+      "id": "gz-bldg-haizhu",
+      "title": "海珠客村 90 年代马赛克步梯楼",
+      "category": "building",
+      "role": "building.haizhu",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/gz_buildings.py",
+      "execution_doc": "docs/execution/13-guangzhou-buildings.md",
+      "latest_draft_version": "v003",
+      "published_version": "v003",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/gz-bldg-haizhu-ref-v1.png",
+          "asset_copy": ".data/art/gz-bldg-haizhu/_ref/gz-bldg-haizhu-ref-v1.png",
+          "width": 1312,
+          "height": 1199,
+          "bytes": 3690952,
+          "sha256": "d6402f613baee345f216606535889bf6dec48e3f4cb51ea5a5f1224a63bf791f",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ],
+      "key_visual_traits": [
+        "米褐细密小方马赛克瓷砖墙面 + 淡灰绿水平腰线 + 底部风化深灰水泥基座与雨水流痕",
+        "中央半凸出公共步梯间塔体（5层错位竖向长条铝合金窗、旧化混凝土挑檐、深绿双开防盗铁门、两级水泥台阶）",
+        "左右对称真正内凹式遮阴生活阳台（马赛克半墙、深绿竖向铁艺栏杆、阳台内挂空调机）",
+        "首层外窗老式全高铁艺防盗网 + 顶层圆柱水箱与通气排风帽"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>3D 美术资源检视台 · 跑完这单就回家</title>
+    <style>
+      :root {
+        --bg: #0f1216;
+        --panel: #161a20;
+        --panel-2: #1d232c;
+        --border: rgba(255, 255, 255, 0.09);
+        --border-strong: rgba(255, 255, 255, 0.16);
+        --text: #e6ebf2;
+        --muted: #8f9aa8;
+        --accent: #f2b632;
+        --accent-soft: rgba(242, 182, 50, 0.16);
+        --ok: #3cc98d;
+        --warn: #f0943a;
+        --err: #ef5b5b;
+        --font: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+        --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font);
+        font-size: 13px;
+        user-select: none;
+      }
+
+      .app {
+        display: grid;
+        grid-template-rows: 46px 1fr;
+        height: 100vh;
+        width: 100vw;
+      }
+
+      /* 顶部工具栏 */
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0 14px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .brand-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 10px rgba(242, 182, 50, 0.55);
+        flex-shrink: 0;
+      }
+
+      .brand-title {
+        font-weight: 700;
+        font-size: 14px;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+
+      .crumb {
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      button, .btn {
+        appearance: none;
+        border: 1px solid var(--border-strong);
+        background: var(--panel-2);
+        color: var(--text);
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-family: var(--font);
+        font-size: 12px;
+        cursor: pointer;
+        transition: background 0.14s, border-color 0.14s, color 0.14s;
+      }
+
+      button:hover {
+        background: #27303c;
+        border-color: rgba(255, 255, 255, 0.28);
+      }
+
+      button.primary {
+        background: var(--accent-soft);
+        border-color: rgba(242, 182, 50, 0.55);
+        color: #ffd778;
+      }
+
+      button.primary:hover {
+        background: rgba(242, 182, 50, 0.26);
+      }
+
+      button.active {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #16181c;
+        font-weight: 700;
+      }
+
+      /* 主体三栏 */
+      .workspace {
+        display: grid;
+        grid-template-columns: 270px 1fr 316px;
+        min-height: 0;
+        position: relative;
+      }
+
+      .workspace.panels-hidden {
+        grid-template-columns: 0 1fr 0;
+      }
+
+      .workspace.panels-hidden .sidebar {
+        display: none;
+      }
+
+      .sidebar {
+        background: var(--panel);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow-y: auto;
+      }
+
+      .sidebar.left {
+        border-right: 1px solid var(--border);
+      }
+
+      .sidebar.right {
+        border-left: 1px solid var(--border);
+      }
+
+      .sidebar::-webkit-scrollbar { width: 6px; }
+      .sidebar::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 3px; }
+
+      .section {
+        padding: 12px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .section-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: 0 0 10px 0;
+      }
+
+      /* 资产库卡片 */
+      .asset-card {
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 9px 10px;
+        margin-bottom: 8px;
+      }
+
+      .asset-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 7px;
+      }
+
+      .asset-name {
+        font-family: var(--mono);
+        font-weight: 700;
+        font-size: 12px;
+        color: var(--text);
+        word-break: break-all;
+      }
+
+      .tag {
+        font-size: 10px;
+        padding: 1px 6px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .tag.draft { background: rgba(242, 182, 50, 0.14); color: #f6ca62; }
+      .tag.public { background: rgba(60, 201, 141, 0.16); color: #68dfa9; }
+
+      .version-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+
+      .ver-btn {
+        padding: 3px 8px;
+        font-family: var(--mono);
+        font-size: 11px;
+      }
+
+      .glb-files {
+        margin-top: 7px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .glb-file-btn {
+        text-align: left;
+        font-family: var(--mono);
+        font-size: 11px;
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      /* 节点树 */
+      .tree {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-family: var(--mono);
+        font-size: 11px;
+      }
+
+      .tree-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 4px;
+        border-radius: 4px;
+      }
+
+      .tree-row:hover { background: rgba(255, 255, 255, 0.05); }
+
+      .tree-row input[type="checkbox"] {
+        margin: 0;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .tree-badge {
+        font-size: 9px;
+        padding: 0 4px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.09);
+        color: var(--muted);
+        flex-shrink: 0;
+      }
+
+      .tree-badge.mesh { background: rgba(94, 179, 255, 0.16); color: #84c5ff; }
+      .tree-badge.empty { background: rgba(242, 182, 50, 0.16); color: #f7c95c; }
+
+      .tree-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* 中间 3D 视口 */
+      .viewport-wrap {
+        position: relative;
+        min-width: 0;
+        min-height: 0;
+        background: #cfd2d6;
+        overflow: hidden;
+      }
+
+      #viewport {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+      }
+
+      .hud-status {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        border-radius: 7px;
+        background: rgba(15, 18, 22, 0.78);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font-size: 12px;
+        color: #eef2f7;
+        pointer-events: none;
+      }
+
+      .hud-hint {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        padding: 5px 10px;
+        border-radius: 7px;
+        background: rgba(15, 18, 22, 0.65);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 11px;
+        color: #cfd7e3;
+        pointer-events: none;
+      }
+
+      .camera-bar {
+        position: absolute;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px;
+        border-radius: 10px;
+        background: rgba(15, 18, 22, 0.82);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      }
+
+      .camera-bar button {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: rgba(255, 255, 255, 0.12);
+        padding: 4px 9px;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+
+      .camera-bar button:hover {
+        background: rgba(255, 255, 255, 0.15);
+      }
+
+      /* 3D 挂点浮标层 */
+      .pivot-labels {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+      }
+
+      .pivot-pill {
+        position: absolute;
+        transform: translate(-50%, -130%);
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: rgba(15, 18, 22, 0.86);
+        border: 1px solid rgba(242, 182, 50, 0.72);
+        color: #ffe08a;
+        font-family: var(--mono);
+        font-size: 10px;
+        white-space: nowrap;
+      }
+
+      /* 拖放提示遮罩 */
+      .drop-overlay {
+        position: absolute;
+        inset: 0;
+        display: none;
+        place-items: center;
+        background: rgba(15, 18, 22, 0.76);
+        border: 2px dashed var(--accent);
+        z-index: 20;
+        font-size: 16px;
+        font-weight: 700;
+        color: #ffd778;
+      }
+
+      .drop-overlay.visible { display: grid; }
+
+      /* 右侧体检与控制 */
+      .stats-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+
+      .stat-box {
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 7px 8px;
+      }
+
+      .stat-box.wide { grid-column: 1 / -1; }
+
+      .stat-label {
+        font-size: 10px;
+        color: var(--muted);
+        margin-bottom: 3px;
+      }
+
+      .stat-val {
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--text);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .stat-val.ok { color: var(--ok); }
+      .stat-val.warn { color: var(--warn); }
+
+      .preset-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+
+      .control-row {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-bottom: 9px;
+      }
+
+      .control-row:last-child { margin-bottom: 0; }
+
+      .control-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+      }
+
+      .control-head .val {
+        font-family: var(--mono);
+        color: var(--accent);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      input[type="range"] {
+        width: 100%;
+        margin: 0;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .toggle-list {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+
+      .toggle-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 7px;
+        border-radius: 6px;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        cursor: pointer;
+        font-size: 11px;
+      }
+
+      .toggle-item input {
+        margin: 0;
+        accent-color: var(--accent);
+      }
+
+      /* 材质列表 */
+      .mat-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+
+      .mat-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 7px;
+        border-radius: 99px;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        font-size: 11px;
+        font-family: var(--mono);
+      }
+
+      .mat-swatch {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+      }
+
+      /* Blender 渲染对照图 */
+      .render-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+
+      .render-thumb {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+        background: #0b0d10;
+        cursor: zoom-in;
+        padding: 0;
+      }
+
+      .render-thumb img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 5 / 4;
+        object-fit: cover;
+      }
+
+      .render-thumb span {
+        display: block;
+        padding: 3px 4px;
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--muted);
+        text-align: center;
+      }
+
+      .empty-note {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      /* 大图灯箱 */
+      .lightbox {
+        position: fixed;
+        inset: 0;
+        display: none;
+        place-items: center;
+        background: rgba(8, 10, 14, 0.88);
+        z-index: 40;
+        padding: 24px;
+        cursor: zoom-out;
+      }
+
+      .lightbox.visible { display: grid; }
+
+      .lightbox img {
+        max-width: min(92vw, 1360px);
+        max-height: 88vh;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+      }
+
+      .lightbox-caption {
+        margin-top: 10px;
+        text-align: center;
+        color: #d6dde8;
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span class="brand-title">3D 美术资源检视台</span>
+          <span id="crumb" class="crumb">正在扫描本地资产库...</span>
+        </div>
+        <div class="top-actions">
+          <button id="btn-refresh" type="button">刷新资产库</button>
+          <button id="btn-open-file" class="primary" type="button">打开本地 GLB</button>
+          <input id="file-input" type="file" accept=".glb,.gltf" hidden>
+          <button id="btn-toggle-panels" type="button">隐藏侧栏 (H)</button>
+        </div>
+      </header>
+
+      <main id="workspace" class="workspace">
+        <!-- 左栏：资产库 + 节点树 -->
+        <aside class="sidebar left">
+          <section class="section">
+            <h2 class="section-title">
+              <span>本地资产库</span>
+              <span id="asset-count">0 项</span>
+            </h2>
+            <div id="asset-list" class="empty-note">读取中...</div>
+          </section>
+
+          <section class="section">
+            <h2 class="section-title">
+              <span>GLB 节点层级</span>
+              <button id="btn-show-all" type="button" style="padding:2px 6px;font-size:10px;">全部显示</button>
+            </h2>
+            <div id="node-tree" class="tree empty-note">尚未加载模型</div>
+          </section>
+        </aside>
+
+        <!-- 中央 WebGL 2 视口 -->
+        <section id="viewport-wrap" class="viewport-wrap">
+          <canvas id="viewport"></canvas>
+          <div id="pivot-labels" class="pivot-labels"></div>
+          <div id="hud-status" class="hud-status">初始化 WebGL 视口...</div>
+          <div class="hud-hint">左键旋转 · 右键平移 · 滚轮缩放 · 拖入 .glb 直接预览</div>
+
+          <div class="camera-bar">
+            <button type="button" data-cam="hero">左前 3/4 (1)</button>
+            <button type="button" data-cam="front">正前 (2)</button>
+            <button type="button" data-cam="side">正侧 (3)</button>
+            <button type="button" data-cam="rear">正后 (4)</button>
+            <button type="button" data-cam="top">俯视 (5)</button>
+            <button type="button" data-cam="fit">居中 (F)</button>
+            <button type="button" id="btn-reset-pose">复位姿态 (R)</button>
+          </div>
+
+          <div id="drop-overlay" class="drop-overlay">松开鼠标即可预览本地 GLB / GLTF 模型</div>
+        </section>
+
+        <!-- 右栏：体检参数 + 光照 + 活动部件 + 辅助 + 对照图 -->
+        <aside class="sidebar right">
+          <section class="section">
+            <h2 class="section-title">
+              <span>模型体检（实时解析）</span>
+              <span id="meta-blender"></span>
+            </h2>
+            <div class="stats-grid">
+              <div class="stat-box wide">
+                <div class="stat-label">实际尺寸 宽(X) × 高(Y) × 深(Z)</div>
+                <div id="stat-size" class="stat-val">--</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">最低点 Y（接地检查）</div>
+                <div id="stat-low-y" class="stat-val">--</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">文件体积</div>
+                <div id="stat-bytes" class="stat-val">--</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">三角面</div>
+                <div id="stat-tris" class="stat-val">--</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">网格 / 材质</div>
+                <div id="stat-counts" class="stat-val">--</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section">
+            <h2 class="section-title"><span>光照与游戏时段模拟</span></h2>
+            <div class="preset-grid">
+              <button type="button" class="active" data-light="studio">棚拍中性</button>
+              <button type="button" data-light="morning">早班暖阳</button>
+              <button type="button" data-light="noon">午班校准</button>
+              <button type="button" data-light="night">晚班夜灯</button>
+            </div>
+            <div class="control-row">
+              <div class="control-head">
+                <span>曝光强度</span>
+                <span id="val-exposure" class="val">1.00</span>
+              </div>
+              <input id="rng-exposure" type="range" min="0.5" max="1.8" step="0.02" value="1.00">
+            </div>
+            <div class="toggle-list">
+              <label class="toggle-item"><input id="chk-shadows" type="checkbox" checked>接触阴影</label>
+              <label class="toggle-item"><input id="chk-turntable" type="checkbox">自动转台</label>
+            </div>
+          </section>
+
+          <section class="section">
+            <h2 class="section-title">
+              <span>活动部件联调</span>
+              <button id="btn-pose-reset-side" type="button" style="padding:2px 6px;font-size:10px;">复位</button>
+            </h2>
+            <div id="rig-empty" class="empty-note">等待加载模型...</div>
+            <div id="rig-controls" hidden>
+              <div id="ctrl-steering" class="control-row" hidden>
+                <div class="control-head">
+                  <span>转向 Steering（验证主灯不跟转）</span>
+                  <span id="val-steering" class="val">0°</span>
+                </div>
+                <input id="rng-steering" type="range" min="-35" max="35" step="1" value="0">
+              </div>
+
+              <div id="ctrl-lid" class="control-row" hidden>
+                <div class="control-head">
+                  <span>餐箱开盖 Lid（后铰链开启）</span>
+                  <span id="val-lid" class="val">0°</span>
+                </div>
+                <input id="rng-lid" type="range" min="0" max="110" step="1" value="0">
+              </div>
+
+              <div id="ctrl-stand" class="control-row" hidden>
+                <div class="control-head">
+                  <span>停车中撑 Stand（向上收起）</span>
+                  <span id="val-stand" class="val">0°</span>
+                </div>
+                <input id="rng-stand" type="range" min="0" max="85" step="1" value="0">
+              </div>
+
+              <div id="ctrl-wheels" class="control-row" hidden>
+                <label class="toggle-item" style="width:100%;">
+                  <input id="chk-spin-wheels" type="checkbox">
+                  车轮连续滚动（验证卡钳静止）
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section class="section">
+            <h2 class="section-title"><span>检视辅助</span></h2>
+            <div class="toggle-list">
+              <label class="toggle-item"><input id="chk-grid" type="checkbox" checked>地面网格 (G)</label>
+              <label class="toggle-item"><input id="chk-axes" type="checkbox" checked>坐标轴 +Z前</label>
+              <label class="toggle-item"><input id="chk-pivots" type="checkbox">挂点与枢轴</label>
+              <label class="toggle-item"><input id="chk-bbox" type="checkbox">包围盒</label>
+              <label class="toggle-item"><input id="chk-wireframe" type="checkbox">线框模式 (W)</label>
+            </div>
+          </section>
+
+          <section class="section">
+            <h2 class="section-title"><span>材质清单</span></h2>
+            <div id="mat-list" class="mat-list empty-note">--</div>
+          </section>
+
+          <section id="render-section" class="section" hidden>
+            <h2 class="section-title"><span>Blender 渲染对照图</span></h2>
+            <div id="render-grid" class="render-grid"></div>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <div id="lightbox" class="lightbox">
+      <div>
+        <img id="lightbox-img" alt="Blender 渲染对照图">
+        <div id="lightbox-caption" class="lightbox-caption"></div>
+      </div>
+    </div>
+
+    <script type="module" src="/assetViewer.ts"></script>
+  </body>
+</html>
