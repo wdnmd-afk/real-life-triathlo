@@ -1037,3 +1037,76 @@
   opacity: 0.46;
   cursor: not-allowed;
 }
+
+/* 方向盘转向灵敏度设置区 */
+.home-steer-box {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(18, 28, 46, 0.72);
+  border: 1px solid rgba(72, 229, 255, 0.28);
+  display: grid;
+  gap: 12px;
+}
+.hsb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hsb-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+  color: #e9f8ff;
+}
+.hsb-head small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #a9b8d4;
+}
+.hsb-presets {
+  display: flex;
+  gap: 6px;
+}
+.home-hub button.hsb-preset-btn {
+  min-height: 30px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #dbe4f5;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.home-hub button.hsb-preset-btn.active {
+  background: linear-gradient(100deg, #48e5ff, #38f2a8);
+  border-color: rgba(126, 238, 255, 0.7);
+  color: #091a24;
+}
+.hsb-sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+}
+.hsb-slider {
+  display: grid;
+  grid-template-columns: 92px 1fr 48px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #d9e6fa;
+}
+.hsb-slider input[type='range'] {
+  width: 100%;
+  accent-color: #48e5ff;
+  cursor: pointer;
+}
+.hsb-slider b {
+  text-align: right;
+  color: #7eeeff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+

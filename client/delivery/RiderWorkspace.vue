@@ -1,8 +1,8 @@
 <script setup lang='ts'>
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import {
-  Bike, BookOpen, CheckCircle2, ClipboardList, Compass, HardHat,
-  Map as MapIcon, Menu, Navigation, Pause, Phone, Play, ShieldAlert, Wallet,
+  Bike, BookOpen, CheckCircle2, ClipboardList, CloudRain, Compass, Eye, HardHat,
+  Map as MapIcon, Menu, Navigation, Pause, Phone, Play, RotateCcw, ShieldAlert, Sun, Wallet, X,
 } from 'lucide-vue-next'
 import {
   DELIVERY_CONFIG,
@@ -13,6 +13,7 @@ import type { DeliveryAction, DeliveryOrder } from '../../shared/delivery'
 import { slots, week } from '../../shared/game'
 import type { Game } from '../../shared/game'
 import {
+  districtNameAt,
   findRoadRoute,
   GZ_BLOCKS,
   GZ_INTERSECTIONS,
@@ -27,6 +28,13 @@ import {
   WORLD_HALF_Z,
 } from '../../shared/gzMap'
 import type { LaneZone, RoutePoint } from '../../shared/gzMap'
+import { DriveEngine3D } from '../drive3d/physics3d'
+import type { DriveControls, WeatherMode } from '../drive3d/physics3d'
+import { GuangzhouScene3D } from '../drive3d/scene3d'
+import type { CameraMode } from '../drive3d/scene3d'
+import { generateGuangzhouScenarios } from '../drive3d/traffic3d'
+import { buildStaticColliders, roadNameAt } from '../drive3d/world'
+import type { GzOrder } from '../drive3d/world'
 import { useKeybindings } from '../keybindings'
 import RiderPhone from './RiderPhone.vue'
 import { useDelivery } from './useDelivery'
@@ -52,12 +60,20 @@ const { bindings, formatKeyCode } = useKeybindings()
 const shift = computed(() => props.game.delivery!)
 const daily = computed(() => props.game.riderDaily!)
 
-// 电脑端骑手实时位置、速度与当前车道区（与后续 3D 视口保持同一状态契约）
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// 电脑端骑手实时位置、速度与当前车道区（由共享 DriveEngine3D + GuangzhouScene3D 实时驱动）
 const riderX = ref(shift.value.riderX)
 const riderZ = ref(shift.value.riderZ)
 const riderYaw = ref(shift.value.riderYaw)
 const speed = ref(0)
+const speedKmh = ref(0)
 const currentZone = ref<LaneZone>('sidewalk')
+const currentRoad = ref(roadNameAt(shift.value.riderX, shift.value.riderZ))
+const currentDistrict = ref(districtNameAt(shift.value.riderX, shift.value.riderZ))
+const cameraMode = ref<CameraMode>('third')
+const weatherMode = ref<WeatherMode>('clear')
+const showHitbox = ref(false)
 const overviewMap = ref(false)
 const autoCruise = ref(false)
 
@@ -66,16 +82,35 @@ const phoneTab = ref<'hall' | 'active' | 'records'>('hall')
 const windowInactive = ref(false)
 
 const keys = new Set<string>()
-const canvasRef = ref<HTMLCanvasElement>()
+const stageBoxRef = ref<HTMLDivElement>()
+const canvas3dRef = ref<HTMLCanvasElement>()
+const radarCanvasRef = ref<HTMLCanvasElement>()
+const overviewCanvasRef = ref<HTMLCanvasElement>()
 
-// 服务端重置或切班时同步本地坐标
-watch(() => shift.value.shiftId, () => {
-  riderX.value = shift.value.riderX
-  riderZ.value = shift.value.riderZ
-  riderYaw.value = shift.value.riderYaw
-  speed.value = 0
-  autoCruise.value = false
-})
+const initialHome = poiById('home.shipai_201')
+const initialOrder: GzOrder = {
+  stage: 'pickup',
+  title: '广州外卖骑行',
+  task: '待接单',
+  destinationName: initialHome.name,
+  finishLabel: '停稳交接',
+  passenger: '',
+  passengerNote: '',
+  startX: shift.value.riderX,
+  startZ: shift.value.riderZ,
+  startYaw: shift.value.riderYaw,
+  targetX: initialHome.parkX,
+  targetZ: initialHome.parkZ,
+  targetRadius: initialHome.parkRadius + 4,
+}
+
+const staticColliders = buildStaticColliders('scooter')
+const initialEntities = generateGuangzhouScenarios(props.game.slot, [
+  { x: shift.value.riderX, z: shift.value.riderZ, radius: 24 },
+  { x: initialHome.parkX, z: initialHome.parkZ, radius: 18 },
+])
+const engine = new DriveEngine3D(initialOrder, false, reduced, staticColliders, initialEntities, 'scooter')
+const scene3d = shallowRef<GuangzhouScene3D | null>(null)
 
 const focusedOrder = computed<DeliveryOrder | null>(() => {
   if (!shift.value.activeOrders.length) return null
@@ -110,12 +145,80 @@ const laneCompliant = computed(() =>
   currentZone.value === 'bike_lane' || currentZone.value === 'motor_right' || currentZone.value === 'junction_transition',
 )
 
-const bannerText = computed(() => toast.value || shift.value.lastNotice)
+const bannerText = computed(() => toast.value || shift.value.lastNotice || engine.state.feedback)
 const bannerTone = computed(() => (toast.value ? toastTone.value : 'info'))
+
+const cameraLabel = computed(() =>
+  cameraMode.value === 'third' ? '第三人称' : cameraMode.value === 'first' ? '第一人称' : '高空俯视',
+)
+
+// 将当前焦点订单同步至 3D 目标光柱
+watch(
+  [focusedOrder, focusedPoi],
+  ([order, poi]) => {
+    engine.setMissionTarget({
+      active: !!order,
+      carrying: order?.status === 'picked_up',
+      destinationName: poi.name,
+      task: order ? (order.status === 'assigned' ? '取餐' : '送达') : '待接单',
+      targetX: poi.parkX,
+      targetZ: poi.parkZ,
+      targetRadius: poi.parkRadius + 4,
+    })
+  },
+  { immediate: true },
+)
+
+// 实时同步 3D 外卖骑手头盔显隐
+watch(
+  () => daily.value.helmetOn,
+  on => {
+    scene3d.value?.setRiderHelmet(on)
+  },
+)
+
+// 服务端重置或切班时同步本地与 3D 坐标
+watch(() => shift.value.shiftId, () => {
+  riderX.value = shift.value.riderX
+  riderZ.value = shift.value.riderZ
+  riderYaw.value = shift.value.riderYaw
+  speed.value = 0
+  speedKmh.value = 0
+  autoCruise.value = false
+  engine.restoreVehicle({
+    x: shift.value.riderX,
+    z: shift.value.riderZ,
+    yaw: shift.value.riderYaw,
+    batteryPct: 100,
+    regenLevel: 'off',
+  })
+})
+
+function cycleCamera() {
+  cameraMode.value = cameraMode.value === 'third' ? 'first' : cameraMode.value === 'first' ? 'top' : 'third'
+}
+
+function toggleWeather() {
+  const next: WeatherMode = weatherMode.value === 'clear' ? 'rain' : 'clear'
+  weatherMode.value = next
+  engine.setWeather(next)
+  scene3d.value?.setWeather(next)
+}
+
+function resetScooter() {
+  autoCruise.value = false
+  engine.resetToRoad()
+  riderX.value = engine.state.x
+  riderZ.value = engine.state.z
+  riderYaw.value = engine.state.yaw
+  speed.value = 0
+  speedKmh.value = 0
+}
 
 function openPhone(targetTab: 'hall' | 'active' | 'records') {
   autoCruise.value = false
   speed.value = 0
+  engine.state.speed = 0
   keys.clear()
   phoneTab.value = targetTab
   phoneOpen.value = true
@@ -143,24 +246,44 @@ function finishOrExit() {
   void sendDelivery({ type: 'finish_shift', abortUnstarted: canAbort })
 }
 
-// 键盘控制（实时读取首页「按键设置」绑定；打开手机、正式暂停、账本或窗口失焦时清空驾驶按键）
+// 键盘控制（实时读取首页「按键设置」绑定；打开手机、大地图、暂停或窗口失焦时清空驾驶按键）
 function onKeyDown(e: KeyboardEvent) {
   if (props.locked || windowInactive.value) return
   const code = e.code
   if (code === 'Escape') {
-    if (phoneOpen.value) phoneOpen.value = false
+    if (overviewMap.value) overviewMap.value = false
+    else if (phoneOpen.value) phoneOpen.value = false
     else emit('pause')
     return
   }
   if (code === bindings.rider_phone) {
     e.preventDefault()
+    overviewMap.value = false
     if (phoneOpen.value) phoneOpen.value = false
     else openPhone(shift.value.activeOrders.length ? 'active' : 'hall')
     return
   }
   if (phoneOpen.value) return
-  if (code === bindings.rider_map) {
+  if (code === bindings.rider_map || code === bindings.drive_citymap) {
+    e.preventDefault()
     overviewMap.value = !overviewMap.value
+    if (overviewMap.value) {
+      keys.clear()
+      autoCruise.value = false
+    }
+    return
+  }
+  if (overviewMap.value) return
+  if (code === bindings.drive_camera) {
+    cycleCamera()
+    return
+  }
+  if (code === bindings.drive_hitbox) {
+    showHitbox.value = !showHitbox.value
+    return
+  }
+  if (code === bindings.drive_reset) {
+    resetScooter()
     return
   }
   if (code === bindings.rider_helmet && isStopped.value) {
@@ -192,7 +315,14 @@ function onVisibilityOrBlur() {
     keys.clear()
     autoCruise.value = false
     speed.value = 0
+    engine.state.speed = 0
   }
+}
+
+function resize3d() {
+  const box = stageBoxRef.value
+  if (!box || !scene3d.value) return
+  scene3d.value.resize(box.clientWidth, box.clientHeight)
 }
 
 // 执勤路口防抖缓存（避免单帧重复发送）
@@ -224,74 +354,61 @@ function stepAutoCruise(dt: number) {
   const pts: RoutePoint[] = navRoute.value.points
   if (pts.length < 2) {
     autoCruise.value = false
+    engine.syncExternalPose(dt, riderX.value, riderZ.value, riderYaw.value, 0, 0)
     speed.value = 0
+    speedKmh.value = 0
     return
   }
   const next = pts[1]
   const dx = next.x - riderX.value
   const dz = next.z - riderZ.value
   const dist = Math.hypot(dx, dz)
-  const cruiseSpeed = 24 // 视觉调试舒适骑行速度（m/s）
-  if (dist < 4) {
+  const cruiseSpeed = 14.2 // 约 51 km/h 真实 3D 城中村/非机动车道巡航速度
+  if (dist < 2.8) {
     riderX.value = next.x
     riderZ.value = next.z
     if (pts.length <= 2) {
       autoCruise.value = false
+      engine.syncExternalPose(dt, riderX.value, riderZ.value, riderYaw.value, 0, 0)
       speed.value = 0
+      speedKmh.value = 0
+      return
     }
-    return
-  }
-  const yaw = Math.atan2(dx, dz)
-  riderYaw.value = yaw
-  speed.value = cruiseSpeed
-  const step = Math.min(dist, cruiseSpeed * dt)
-  riderX.value += (dx / dist) * step
-  riderZ.value += (dz / dist) * step
-}
-
-function stepManualDrive(dt: number) {
-  const gas = keys.has(bindings.drive_gas) || keys.has('ArrowUp')
-  const brake = keys.has(bindings.drive_brake) || keys.has('ArrowDown')
-  const left = keys.has(bindings.drive_left) || keys.has('ArrowLeft')
-  const right = keys.has(bindings.drive_right) || keys.has('ArrowRight')
-  const handbrake = keys.has(bindings.drive_handbrake)
-
-  if (handbrake) {
-    speed.value *= Math.max(0, 1 - dt * 8)
-    if (Math.abs(speed.value) < 0.3) speed.value = 0
-  } else if (gas) {
-    speed.value = Math.min(26, speed.value + 22 * dt)
-  } else if (brake) {
-    speed.value = Math.max(-8, speed.value - 28 * dt)
+    engine.syncExternalPose(dt, riderX.value, riderZ.value, riderYaw.value, cruiseSpeed, 0)
+    speed.value = cruiseSpeed
+    speedKmh.value = Math.round(cruiseSpeed * 3.6)
   } else {
-    speed.value *= Math.max(0, 1 - dt * 3.5)
-    if (Math.abs(speed.value) < 0.25) speed.value = 0
-  }
-
-  const steerDir = (left ? 1 : 0) - (right ? 1 : 0)
-  if (steerDir !== 0 && Math.abs(speed.value) > 0.3) {
-    riderYaw.value += steerDir * 2.4 * dt * (speed.value >= 0 ? 1 : -1)
-  }
-
-  const nx = Math.max(-WORLD_HALF_X + 30, Math.min(WORLD_HALF_X - 30, riderX.value + Math.sin(riderYaw.value) * speed.value * dt))
-  const nz = Math.max(-WORLD_HALF_Z + 30, Math.min(WORLD_HALF_Z - 30, riderZ.value + Math.cos(riderYaw.value) * speed.value * dt))
-  // 防止电动车驶入珠江水域（仅允许沿三座跨江大桥通过）
-  const inRiver = nz > RIVER_MIN_Z && nz < RIVER_MAX_Z
-  const onBridge = GZ_ROADS.some(r => r.bridge && Math.abs(nx - r.coord) <= r.width / 2)
-  if (!inRiver || onBridge) {
-    riderX.value = nx
-    riderZ.value = nz
-  } else {
-    speed.value = 0
+    const targetYaw = Math.atan2(dx, dz)
+    let yawDiff = targetYaw - riderYaw.value
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2
+    const steerHint = Math.max(-0.42, Math.min(0.42, yawDiff * 1.4))
+    riderYaw.value = targetYaw
+    const step = Math.min(dist, cruiseSpeed * dt)
+    riderX.value += (dx / dist) * step
+    riderZ.value += (dz / dist) * step
+    engine.syncExternalPose(dt, riderX.value, riderZ.value, riderYaw.value, cruiseSpeed, steerHint)
+    speed.value = cruiseSpeed
+    speedKmh.value = Math.round(cruiseSpeed * 3.6)
   }
 }
 
-function drawCityCanvas() {
-  const canvas = canvasRef.value
+function readDriveControls(): DriveControls {
+  return {
+    gas: keys.has(bindings.drive_gas) || keys.has('ArrowUp'),
+    brake: keys.has(bindings.drive_brake) || keys.has('ArrowDown'),
+    left: keys.has(bindings.drive_left) || keys.has('ArrowLeft'),
+    right: keys.has(bindings.drive_right) || keys.has('ArrowRight'),
+    handbrake: keys.has(bindings.drive_handbrake),
+  }
+}
+
+function draw2dMapCanvas(canvas: HTMLCanvasElement | undefined, fullOverview: boolean) {
   if (!canvas) return
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
   const w = canvas.clientWidth
   const h = canvas.clientHeight
+  if (!w || !h) return
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
     canvas.width = Math.round(w * dpr)
     canvas.height = Math.round(h * dpr)
@@ -301,15 +418,14 @@ function drawCityCanvas() {
   ctx.save()
   ctx.scale(dpr, dpr)
 
-  // 背景底色
   ctx.fillStyle = '#0f1722'
   ctx.fillRect(0, 0, w, h)
 
-  const scale = overviewMap.value
-    ? Math.min((w - 80) / (WORLD_HALF_X * 2), (h - 140) / (WORLD_HALF_Z * 2))
-    : 0.72
-  const camX = overviewMap.value ? 0 : riderX.value
-  const camZ = overviewMap.value ? 0 : riderZ.value
+  const scale = fullOverview
+    ? Math.min((w - 56) / (WORLD_HALF_X * 2), (h - 56) / (WORLD_HALF_Z * 2))
+    : 0.34
+  const camX = fullOverview ? 0 : riderX.value
+  const camZ = fullOverview ? 0 : riderZ.value
 
   const toSx = (wx: number) => w / 2 + (wx - camX) * scale
   const toSy = (wz: number) => h / 2 + (wz - camZ) * scale
@@ -318,7 +434,7 @@ function drawCityCanvas() {
   ctx.fillStyle = '#123952'
   ctx.fillRect(toSx(-WORLD_HALF_X), toSy(RIVER_MIN_Z), WORLD_HALF_X * 2 * scale, (RIVER_MAX_Z - RIVER_MIN_Z) * scale)
 
-  // 城市街区地块
+  // 城市街区
   for (const b of GZ_BLOCKS) {
     ctx.fillStyle = b.district === 'park' ? '#17322a' : b.district === 'cbd' ? '#1c2838' : '#1b222e'
     ctx.strokeStyle = 'rgba(255,255,255,0.06)'
@@ -331,9 +447,9 @@ function drawCityCanvas() {
     ctx.strokeRect(x, y, bw, bh)
   }
 
-  // 四级道路与青绿独立非机动车道 / D 级城中村微巷
+  // 四级道路、青绿非机动车道与黄虚线 D 级微巷
   for (const r of GZ_ROADS) {
-    const rw = Math.max(3, r.width * scale)
+    const rw = Math.max(2.5, r.width * scale)
     ctx.lineCap = 'butt'
     ctx.beginPath()
     if (r.axis === 'x') {
@@ -350,7 +466,7 @@ function drawCityCanvas() {
     if (r.hasBikeLane) {
       const offset = (r.width / 2 - r.bikeLaneWidth / 2) * scale
       ctx.strokeStyle = '#1fa88a'
-      ctx.lineWidth = Math.max(1.5, r.bikeLaneWidth * scale)
+      ctx.lineWidth = Math.max(1.2, r.bikeLaneWidth * scale)
       for (const sign of [-1, 1]) {
         ctx.beginPath()
         if (r.axis === 'x') {
@@ -364,27 +480,27 @@ function drawCityCanvas() {
       }
     } else if (r.grade === 'D') {
       ctx.save()
-      ctx.setLineDash([6, 4])
+      ctx.setLineDash([4, 3])
       ctx.strokeStyle = '#f2b632'
-      ctx.lineWidth = 1.5
+      ctx.lineWidth = 1.4
       ctx.stroke()
       ctx.restore()
     }
   }
 
-  // 执勤路口标记（方案 B 交警点）
+  // 方案 B 执勤路口红圈
   for (const ix of GZ_INTERSECTIONS) {
     if (!ix.enforcement) continue
     ctx.beginPath()
-    ctx.arc(toSx(ix.x), toSy(ix.z), Math.max(5, 8 * scale), 0, Math.PI * 2)
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.28)'
+    ctx.arc(toSx(ix.x), toSy(ix.z), fullOverview ? 6 : 4, 0, Math.PI * 2)
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.30)'
     ctx.fill()
     ctx.strokeStyle = '#ef4444'
-    ctx.lineWidth = 1.5
+    ctx.lineWidth = 1.2
     ctx.stroke()
   }
 
-  // 当前真实沿路导航紫粉折线
+  // 紫粉沿路折线导航
   if (navRoute.value.points.length >= 2) {
     ctx.beginPath()
     navRoute.value.points.forEach((p, idx) => {
@@ -392,7 +508,7 @@ function drawCityCanvas() {
       else ctx.lineTo(toSx(p.x), toSy(p.z))
     })
     ctx.strokeStyle = '#e879f9'
-    ctx.lineWidth = 4
+    ctx.lineWidth = fullOverview ? 3.5 : 2.8
     ctx.lineJoin = 'round'
     ctx.stroke()
   }
@@ -404,7 +520,7 @@ function drawCityCanvas() {
     const sy = toSy(poi.parkZ)
     const isFocus = poi.id === focusId
     ctx.beginPath()
-    ctx.arc(sx, sy, isFocus ? 9 : 4.5, 0, Math.PI * 2)
+    ctx.arc(sx, sy, isFocus ? (fullOverview ? 7.5 : 5.5) : (fullOverview ? 4 : 3), 0, Math.PI * 2)
     ctx.fillStyle = isFocus
       ? '#f2b632'
       : poi.kind === 'shop'
@@ -415,29 +531,29 @@ function drawCityCanvas() {
             ? '#34d399'
             : '#94a3b8'
     ctx.fill()
-    if (isFocus || !overviewMap.value) {
-      ctx.font = isFocus ? 'bold 12px system-ui' : '11px system-ui'
-      ctx.fillStyle = isFocus ? '#fff3c4' : 'rgba(226, 232, 240, 0.78)'
-      ctx.fillText(poi.name, sx + 10, sy + 4)
+    if (isFocus || fullOverview) {
+      ctx.font = isFocus ? 'bold 11px system-ui' : '10px system-ui'
+      ctx.fillStyle = isFocus ? '#fff3c4' : 'rgba(226, 232, 240, 0.8)'
+      ctx.fillText(poi.name, sx + 8, sy + 3)
     }
   }
 
-  // 九号电动车玩家图标（含朝向箭头与头盔环）
+  // 九号电动车玩家朝向箭头
   const px = toSx(riderX.value)
   const py = toSy(riderZ.value)
   ctx.save()
   ctx.translate(px, py)
   ctx.rotate(-riderYaw.value + Math.PI)
   ctx.beginPath()
-  ctx.moveTo(0, -13)
-  ctx.lineTo(8, 10)
-  ctx.lineTo(0, 5)
-  ctx.lineTo(-8, 10)
+  ctx.moveTo(0, -10)
+  ctx.lineTo(6.5, 7.5)
+  ctx.lineTo(0, 3.8)
+  ctx.lineTo(-6.5, 7.5)
   ctx.closePath()
   ctx.fillStyle = daily.value.helmetOn ? '#22d3ee' : '#f97316'
   ctx.fill()
   ctx.strokeStyle = '#fff'
-  ctx.lineWidth = 2
+  ctx.lineWidth = 1.6
   ctx.stroke()
   ctx.restore()
 
@@ -454,19 +570,31 @@ function loop(ts: number) {
   lastTs = ts
 
   const pausedClock = props.locked || windowInactive.value
-  const pausedDrive = pausedClock || phoneOpen.value
+  const pausedDrive = pausedClock || phoneOpen.value || overviewMap.value
+  const controls = pausedDrive
+    ? { gas: false, brake: false, left: false, right: false, handbrake: false }
+    : readDriveControls()
 
   if (!pausedDrive) {
-    if (autoCruise.value) stepAutoCruise(dt)
-    else stepManualDrive(dt)
+    if (autoCruise.value) {
+      stepAutoCruise(dt)
+    } else {
+      engine.step(dt, controls)
+      riderX.value = engine.state.x
+      riderZ.value = engine.state.z
+      riderYaw.value = engine.state.yaw
+      speed.value = engine.state.speed
+      speedKmh.value = Math.round(Math.abs(engine.state.speed) * 3.6)
+    }
     currentZone.value = laneZoneAt(riderX.value, riderZ.value, riderYaw.value)
+    currentRoad.value = roadNameAt(riderX.value, riderZ.value)
+    currentDistrict.value = districtNameAt(riderX.value, riderZ.value)
     checkEnforcementIntersections()
   }
 
   // 按已确认默认配置：打开虚拟手机时继续计时，正式暂停/账本/失焦时冻结
   if (!pausedClock && shift.value.online && !shift.value.forcedEndReason) {
     clockAccumSec += dt
-    // 每满 0.5 游戏分钟（默认 5 秒现实时间）与服务端同步一次游戏钟与坐标
     const syncStepSec = DELIVERY_CONFIG.realSecondsPerGameMin * 0.5
     if (clockAccumSec >= syncStepSec) {
       const deltaMin = Number((clockAccumSec / DELIVERY_CONFIG.realSecondsPerGameMin).toFixed(2))
@@ -478,10 +606,22 @@ function loop(ts: number) {
     }
   }
 
-  drawCityCanvas()
+  const braking = controls.brake || controls.handbrake
+  scene3d.value?.render(engine, cameraMode.value, braking, showHitbox.value, dt)
+  draw2dMapCanvas(radarCanvasRef.value, false)
+  if (overviewMap.value) {
+    draw2dMapCanvas(overviewCanvasRef.value, true)
+  }
 }
 
 onMounted(() => {
+  if (canvas3dRef.value) {
+    const s = new GuangzhouScene3D(canvas3dRef.value, engine, props.game.slot, 'scooter')
+    s.setRiderHelmet(daily.value.helmetOn)
+    scene3d.value = s
+    resize3d()
+  }
+  window.addEventListener('resize', resize3d)
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
   window.addEventListener('blur', onVisibilityOrBlur)
@@ -493,17 +633,20 @@ onMounted(() => {
 
 onUnmounted(() => {
   cancelAnimationFrame(rafId)
+  window.removeEventListener('resize', resize3d)
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('keyup', onKeyUp)
   window.removeEventListener('blur', onVisibilityOrBlur)
   window.removeEventListener('focus', onVisibilityOrBlur)
   document.removeEventListener('visibilitychange', onVisibilityOrBlur)
+  scene3d.value?.dispose()
+  scene3d.value = null
 })
 </script>
 
 <template>
-  <section class='rider-shell'>
-    <canvas ref='canvasRef' class='rider-canvas'/>
+  <section ref='stageBoxRef' class='rider-shell'>
+    <canvas ref='canvas3dRef' class='rider-canvas'/>
 
     <!-- 顶部状态与系统按钮 -->
     <div class='rider-topbar'>
@@ -514,14 +657,14 @@ onUnmounted(() => {
         <span class='rider-pill cash'>
           <Wallet :size='15'/> ¥{{ game.cash }}
         </span>
+        <span class='rider-pill'>
+          {{ speedKmh }} km/h · {{ currentDistrict }} · {{ currentRoad }}
+        </span>
         <span class='rider-pill' :class='daily.stamina < 25 ? "danger" : daily.stamina < 50 ? "warn" : "ok"'>
           体力 {{ daily.stamina }}/{{ DELIVERY_CONFIG.staminaMax }}
         </span>
         <span class='rider-pill' :class='daily.policeViolationsToday >= 2 ? "danger" : ""'>
           <ShieldAlert :size='14'/> 执勤违章 {{ daily.policeViolationsToday }}/{{ DELIVERY_CONFIG.policeImpoundThreshold }}
-        </span>
-        <span class='rider-pill'>
-          强派退单 {{ daily.forcedCancelsRemaining }}/{{ DELIVERY_CONFIG.dailyForcedCancelLimit }}
         </span>
         <span class='rider-pill' :class='laneCompliant ? "ok" : "warn"'>
           {{ LANE_ZONE_LABEL[currentZone] }}
@@ -529,8 +672,19 @@ onUnmounted(() => {
       </div>
 
       <div class='rider-bar-group'>
+        <button class='rider-btn' title='切换晴朗 / 岭南阵雨（湿滑路面与雨丝效果）' @click='toggleWeather'>
+          <CloudRain v-if='weatherMode === "rain"' :size='15'/>
+          <Sun v-else :size='15'/>
+          {{ weatherMode === 'rain' ? '岭南阵雨' : '晴朗' }}
+        </button>
+        <button class='rider-btn' title='切换骑行视角 (V)' @click='cycleCamera'>
+          <Eye :size='15'/> {{ cameraLabel }}
+        </button>
+        <button class='rider-btn' title='复位至最近非机动车道 (R)' @click='resetScooter'>
+          <RotateCcw :size='15'/> 回正
+        </button>
         <button class='rider-btn' @click='overviewMap = !overviewMap'>
-          <MapIcon :size='15'/> {{ overviewMap ? '跟随骑手 (M)' : '广州全城 (M)' }}
+          <MapIcon :size='15'/> 广州全图 ({{ formatKeyCode(bindings.rider_map) }})
         </button>
         <button class='rider-btn' @click='emit("ledger")'>
           <BookOpen :size='15'/> 账本
@@ -549,8 +703,13 @@ onUnmounted(() => {
       {{ bannerText }}
     </div>
 
-    <!-- 左下角下一站摘要与操控指引 -->
+    <!-- 左下角 GPS 沿路雷达 + 下一站摘要与操控指引 -->
     <div class='rider-hud-left'>
+      <div class='rider-radar-box' title='点击展开 3.2km 广州全城地图' @click='overviewMap = true'>
+        <canvas ref='radarCanvasRef' class='rider-radar-canvas'/>
+        <span class='rider-radar-tag'>青绿=非机动车道 · 黄虚=微巷</span>
+      </div>
+
       <div class='rider-next-card'>
         <template v-if='focusedOrder'>
           <h4>
@@ -566,13 +725,13 @@ onUnmounted(() => {
         <template v-else>
           <h4><Compass :size='14' style='vertical-align:middle'/> {{ shift.online ? '暂无在手订单' : '石牌东 201 · 待上线' }}</h4>
           <p>
-            {{ shift.online ? '点击右下角「接单大厅」挑顺路多单，或等待后台强派。青绿线为非机动车道，黄虚线为电动车专属微巷。' : '上车不占班次。建议先佩戴头盔，再点「上线接单」开始跑外卖。' }}
+            {{ shift.online ? '点右下角「接单大厅」挑顺路多单或等后台强派；电动车可走青绿非机动车道与城中村 D 级微巷。' : '上车不占班次。建议先佩戴头盔，再点「上线接单」开始跑外卖。' }}
           </p>
         </template>
       </div>
 
       <div class='rider-controls-hint'>
-        <span>{{ formatKeyCode(bindings.drive_gas) }}/{{ formatKeyCode(bindings.drive_left) }}/{{ formatKeyCode(bindings.drive_brake) }}/{{ formatKeyCode(bindings.drive_right) }} 骑行 · {{ formatKeyCode(bindings.drive_handbrake) }} 刹车 · {{ formatKeyCode(bindings.rider_helmet) }} 头盔 · {{ formatKeyCode(bindings.rider_phone) }} 手机 · {{ formatKeyCode(bindings.rider_map) }} 全图</span>
+        <span>{{ formatKeyCode(bindings.drive_gas) }}/{{ formatKeyCode(bindings.drive_left) }}/{{ formatKeyCode(bindings.drive_brake) }}/{{ formatKeyCode(bindings.drive_right) }} 骑行 · {{ formatKeyCode(bindings.drive_camera) }} 视角 · {{ formatKeyCode(bindings.rider_helmet) }} 头盔 · {{ formatKeyCode(bindings.rider_phone) }} 手机 · {{ formatKeyCode(bindings.rider_map) }} 全图</span>
         <button
           v-if='focusedOrder'
           class='phone-mini-btn amber'
@@ -597,7 +756,7 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <!-- 右下角固定外卖工具栏：[佩戴头盔] [接单大厅] [在送] [联系] -->
+    <!-- 右下角固定外卖工具栏：[佩戴头盔] [接单大厅] [在送] [联系] [主菜单] -->
     <div class='rider-toolbar'>
       <div v-if='!shift.online' class='rider-toolbar-row'>
         <button class='rider-btn success' :disabled='pending' @click='toggleOnline'>
@@ -629,6 +788,17 @@ onUnmounted(() => {
         <button class='rider-tool-btn' title='暂停、账本与返回主页 (Esc)' @click='emit("pause")'>
           <Menu :size='16'/> 主菜单
         </button>
+      </div>
+    </div>
+
+    <!-- M 键 3.2km 广州全城 2D 总览地图弹窗 -->
+    <div v-if='overviewMap' class='rider-map-modal' @click.self='overviewMap = false'>
+      <div class='rider-map-panel'>
+        <div class='rider-map-head'>
+          <span>广州 3.2km 共享骑行全图（青绿=非机动车道 · 黄虚=D级穿村微巷 · 红圈=方案B执勤路口）</span>
+          <button class='rider-btn' @click='overviewMap = false'><X :size='15'/> 关闭</button>
+        </div>
+        <canvas ref='overviewCanvasRef' class='rider-map-canvas'/>
       </div>
     </div>
 

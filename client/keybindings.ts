@@ -9,6 +9,10 @@ export type KeyActionId =
   | 'drive_left'
   | 'drive_right'
   | 'drive_handbrake'
+  | 'drive_boost'
+  | 'drive_turn_left'
+  | 'drive_turn_right'
+  | 'drive_hazard'
   | 'rider_helmet'
   | 'rider_phone'
   | 'rider_map'
@@ -40,6 +44,10 @@ export const KEY_BINDING_DEFS: readonly KeyBindingMeta[] = [
   { id: 'drive_left', group: 'drive', label: '向左转向', hint: '车辆与电动车左转（同步支持 ←）', defaultCode: 'KeyA' },
   { id: 'drive_right', group: 'drive', label: '向右转向', hint: '车辆与电动车右转（同步支持 →）', defaultCode: 'KeyD' },
   { id: 'drive_handbrake', group: 'drive', label: '手刹急刹', hint: '紧急刹停车辆', defaultCode: 'Space' },
+  { id: 'drive_boost', group: 'drive', label: '深踩油门（强加速）', hint: '按住 Shift + 油门爆发推背感与更高极速（注意电子眼限速）', defaultCode: 'ShiftLeft' },
+  { id: 'drive_turn_left', group: 'drive', label: '左转向灯', hint: '左转或向左变道前开启，规范打灯可获安全加分', defaultCode: 'KeyQ' },
+  { id: 'drive_turn_right', group: 'drive', label: '右转向灯', hint: '右转、向右变道或靠边停靠前开启，规范打灯可获安全加分', defaultCode: 'KeyE' },
+  { id: 'drive_hazard', group: 'drive', label: '双闪警示灯', hint: '靠边临停、遇塞车或紧急情况时主动开关双闪', defaultCode: 'KeyF' },
 
   { id: 'rider_helmet', group: 'rider', label: '佩戴 / 摘下头盔', hint: '停稳电动车时快速切换头盔（方案 B）', defaultCode: 'KeyH' },
   { id: 'rider_phone', group: 'rider', label: '打开虚拟手机', hint: '打开或关闭屏幕中央骑手 iPhone', defaultCode: 'KeyP' },

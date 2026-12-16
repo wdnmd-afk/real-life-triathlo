@@ -2,6 +2,7 @@ import { jobs, living, rent, slots, week } from '../shared/game'
 import type { Action, Game, Job } from '../shared/game'
 import { createDeliveryShift, ensureRiderDaily } from './delivery'
 import { ensurePlayerAssets } from './shop'
+import { createTaxiShift, driverLicenseSuspendDaysLeft, ensureDriverLicense } from './taxi'
 
 export function fresh(version = 0): Game {
   const g: Game = {
@@ -10,6 +11,7 @@ export function fresh(version = 0): Game {
   }
   ensureRiderDaily(g)
   ensurePlayerAssets(g)
+  ensureDriverLicense(g)
   return g
 }
 
@@ -40,8 +42,10 @@ function closeDay(g: Game) {
     g.slot = 0
     g.phase = 'home'
     g.delivery = undefined
+    g.taxi = undefined
     g.lastReceipt = undefined
     ensureRiderDaily(g)
+    ensureDriverLicense(g)
   }
   // 首周缺口记为欠款，现金不足时仍可继续接班。
   if (g.cash < 0) {
@@ -67,6 +71,7 @@ export function advance(g: Game, action: Action): Game | null {
     }
     // 从任意进行中的职业返回主页：保留已入账现金、账本、体力与每日限额，不额外发薪或绕开限制
     g.delivery = undefined
+    g.taxi = undefined
     g.lastReceipt = undefined
     g.phase = 'home'
     return g
@@ -79,7 +84,11 @@ export function advance(g: Game, action: Action): Game | null {
         return g
       }
       if (g.shifts >= 2) return null
-      if (action === 'taxi') g.phase = 'pickup'
+      if (action === 'taxi') {
+        if (driverLicenseSuspendDaysLeft(g) > 0) return null
+        g.taxi = createTaxiShift(g)
+        g.phase = 'taxi'
+      }
       else if (action === 'rider') {
         if (g.riderDaily?.impoundedToday || g.riderDaily?.suspendedToday) return null
         g.delivery = createDeliveryShift(g)
@@ -88,6 +97,9 @@ export function advance(g: Game, action: Action): Game | null {
       else if (action === 'guard') g.phase = 'patrol'
       else return null
       return g
+    case 'taxi':
+      // 网约车班次内动作统一由 POST /api/taxi 处理
+      return null
     case 'delivery':
       // 外卖班次内动作统一由 POST /api/delivery 处理，不经旧单动作通道
       return null

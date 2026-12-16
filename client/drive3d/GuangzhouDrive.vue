@@ -1,22 +1,27 @@
 <script setup lang='ts'>
 import { computed, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
 import {
-  ArrowUp, BatteryCharging, CircleParking, ClipboardList, Compass, Eye,
-  Map as MapIcon, Menu, MessageSquare, Pause, RefreshCw, RotateCcw,
-  ShieldAlert, Star, User, X, Zap, ZoomIn, ZoomOut,
+  AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, BatteryCharging, Camera, CheckCircle2,
+  CircleParking, ClipboardList, CloudRain, Compass, Eye, Flame, Gauge, Map as MapIcon, MapPin, Menu,
+  MessageSquare, Pause, RefreshCw, RotateCcw, ShieldAlert, Star, Sun, User, UserCheck, X, Zap,
+  ZoomIn, ZoomOut,
 } from 'lucide-vue-next'
-import { slots, week, type Action, type DriveStage } from '../../shared/game'
+import { slots, week } from '../../shared/game'
+import type { Game } from '../../shared/game'
 import { LANE_ZONE_LABEL, ROAD_GRADE_LABEL } from '../../shared/gzMap'
 import type { LaneZone, RoadGrade } from '../../shared/gzMap'
 import {
   buildTaxiEvent,
-  evaluateTaxiReview,
-  generateTaxiOffers,
+  CAMERA_PENALTIES,
+  DRIVER_LICENSE_MAX_POINTS,
+  GZ_TRAFFIC_CAMERAS,
   REGEN_CONFIG,
   REGEN_ORDER,
-  taxiPoiTarget,
+  resolveTaxiStopGeometry,
+  taxiVehicleSpec,
 } from '../../shared/taxi'
 import type {
+  DriverLicenseState,
   RegenLevel,
   TaxiEventKind,
   TaxiEventOption,
@@ -24,18 +29,25 @@ import type {
   TaxiOrderStage,
   TaxiReview,
   TaxiRideOrder,
+  TaxiStopGeometry,
 } from '../../shared/taxi'
+import { STEER_PRESETS, useDriveSettings } from '../driveSettings'
+import { useKeybindings } from '../keybindings'
 import CornerDock from '../shared-ui/CornerDock.vue'
 import type { DockItem } from '../shared-ui/CornerDock.vue'
 import { SEVERITY_LABEL, ZONE_LABEL } from './collision3d'
 import type { AccidentRecord, ForwardWarning } from './collision3d'
 import { DriveEngine3D } from './physics3d'
-import type { DriveControls } from './physics3d'
+import type { DriveControls, NearbyCameraHint, WeatherMode } from './physics3d'
+import { ScenarioDirector } from './scenarioDirector'
+import type { RealScenarioKind } from './scenarioDirector'
 import { GuangzhouScene3D } from './scene3d'
 import type { CameraMode } from './scene3d'
 import TaxiEventModal from './TaxiEventModal.vue'
 import TaxiPhone from './TaxiPhone.vue'
+import type { ScreenMarkerProjection } from './taxiVisuals'
 import { generateGuangzhouScenarios } from './traffic3d'
+import { useTaxi } from './useTaxi'
 import {
   buildStaticColliders,
   CITY_BLOCKS,
@@ -52,85 +64,202 @@ import {
 } from './world'
 import './drive3d.css'
 
-const props = defineProps<{ stage: DriveStage; day: number; slot: number; cash: number; locked: boolean }>()
-const emit = defineEmits<{ action: [action: Action]; ledger: []; pause: [] }>()
+const props = defineProps<{
+  game: Game
+  locked: boolean
+  applyGame: (next: Game) => void
+}>()
+
+const emit = defineEmits<{ ledger: []; pause: [] }>()
+
+const gameRef = shallowRef<Game | undefined>(props.game)
+watch(() => props.game, next => { gameRef.value = next })
+
+const { pending: taxiPending, lastError: taxiError, sendTaxi } = useTaxi(gameRef, props.applyGame)
+const { bindings, formatKeyCode } = useKeybindings()
+const { settings: driveSettings, setSteerSensitivity, setSteerReturnSpeed, applyPreset } = useDriveSettings()
+
+const shift = computed(() => props.game.taxi!)
+const license = computed<DriverLicenseState>(() => props.game.driverLicense ?? {
+  points: DRIVER_LICENSE_MAX_POINTS,
+  suspendedUntilDay: null,
+  records: [],
+})
+const licenseSuspendDaysLeft = computed(() => {
+  if (license.value.suspendedUntilDay === null) return 0
+  return Math.max(0, license.value.suspendedUntilDay - props.game.day)
+})
+const vehicleSpec = computed(() => taxiVehicleSpec(shift.value?.equippedCarId))
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-const initialOrder = resolveGzOrder(props.stage)
+const initialOrder = resolveGzOrder('pickup')
 const staticColliders = buildStaticColliders()
 
 function makeInitialEntities(avoidExtra?: { x: number; z: number; radius: number }) {
+  const sx = shift.value?.carX ?? initialOrder.startX
+  const sz = shift.value?.carZ ?? initialOrder.startZ
   const avoid = [
-    { x: initialOrder.startX, z: initialOrder.startZ, radius: 32 },
-    { x: initialOrder.targetX, z: initialOrder.targetZ, radius: 28 },
+    { x: sx, z: sz, radius: 32 },
+    { x: initialOrder.targetX, z: initialOrder.targetZ, radius: 24 },
   ]
   if (avoidExtra) avoid.push(avoidExtra)
-  return generateGuangzhouScenarios(props.slot, avoid)
+  return generateGuangzhouScenarios(props.game.slot, avoid)
 }
 
-const engine = new DriveEngine3D(initialOrder, props.stage === 'hospital', reduced, staticColliders, makeInitialEntities())
+const engine = new DriveEngine3D(initialOrder, false, reduced, staticColliders, makeInitialEntities())
+if (shift.value) {
+  engine.restoreVehicle({
+    x: shift.value.carX,
+    z: shift.value.carZ,
+    yaw: shift.value.carYaw,
+    batteryPct: shift.value.batteryPct,
+    regenLevel: shift.value.regenLevel,
+  })
+}
 
 const canvasRef = ref<HTMLCanvasElement>()
 const stageBoxRef = ref<HTMLDivElement>()
 const scene3d = shallowRef<GuangzhouScene3D | null>(null)
+const eventModalRef = ref<InstanceType<typeof TaxiEventModal> | null>(null)
 
 const cameraMode = ref<CameraMode>('third')
+const weatherMode = ref<WeatherMode>('clear')
 const showHitbox = ref(false)
+const showSteerPanel = ref(false)
 const showMap = ref(false)
 const phoneOpen = ref(false)
 const phoneTab = ref<'hall' | 'trip' | 'mine'>('hall')
 const inactive = ref(false)
 
-// === 网约车三阶段业务状态：空车听单/抢单 -> 前往乘客上车点 -> 行驶到终点 ===
-let offerSeq = 100
-const listening = ref(true)
-const orderStage = ref<TaxiOrderStage>(props.stage === 'hospital' ? 'to_dropoff' : 'idle')
-const currentOrder = ref<TaxiRideOrder | null>(null)
-const hallOffers = ref<TaxiRideOrder[]>([])
-const completedOrders = ref<TaxiRideOrder[]>([])
-const incomingDispatch = ref<TaxiRideOrder | null>(null)
-const dispatchCountdown = ref(0)
+// === 真实 3D 物理场景导演（彻底用真实 NPC 车辆/行人替代凭空选择题） ===
+const director = new ScenarioDirector(entities => {
+  scene3d.value?.syncDynamicEntities(entities)
+})
+
+// === 电子监控抓拍闪光与违章罚单横幅 + 非阻塞乘客语音快捷条 ===
+const cameraFlash = ref(false)
+const cameraTicketBanner = ref<{ title: string; detail: string; points: number; fine: number; remaining: number; suspended: boolean } | null>(null)
+const quickPassengerCue = ref<{ kind: 'ac_yes' | 'rush_safe'; speaker: string; text: string; actionLabel: string } | null>(null)
+let cameraBannerTimer = 0
+let quickCueTimer = 0
+let nextQuickCueTimer = 26
+
+// === 本地短演出状态（乘客步行上车 / 下车动画）+ 弹窗状态 ===
+const localAnim = ref<'none' | 'boarding' | 'alighting'>('none')
+const animProgress = ref(0)
 const activeEvent = ref<TaxiEventPrompt | null>(null)
 const latestReview = ref<{ order: TaxiRideOrder; review: TaxiReview } | null>(null)
-const shiftIncome = ref(0)
-const shiftPenalties = ref(0)
-const violationCount = ref(0)
-const accidentCount = ref(0)
-let pendingDropoffComplete = false
-let nextDispatchTimer = 4.5
+const verifyError = ref('')
+const dispatchCountdown = ref(shift.value?.pendingDispatch ? 15 : 0)
+
+let pendingDropoffOrder: TaxiRideOrder | null = null
+let pendingAlightAfterLostItem = false
+let alightingFinalized = false
+let nextDispatchTimer = 4.0
+let dispatchRequestInFlight = false
 let nextRandomEventTimer = 18
 let randomEventsTriggeredThisTrip = 0
 let reviewDismissTimer = 0
+let vehicleSyncTimer = 0
 
-// 兼容旧档 hospital 阶段：直接构造一笔进行中的订单；pickup 阶段则空车听单 + 4.5s 后自动派首单，也可随时点大厅抢单
-if (props.stage === 'hospital') {
-  const legacy = generateTaxiOffers(engine.state.x, engine.state.z, 1, 'dispatch', offerSeq++)[0]
-  if (legacy) {
-    legacy.dropoffPoiId = 'drop.canton_awning'
-    legacy.dropoffName = '阅江西路 · 广州塔蓝棚'
-    currentOrder.value = legacy
+/** 综合服务端权威阶段与本地上下车动画，得出当前统一视觉/逻辑阶段 */
+const effectiveStage = computed<TaxiOrderStage>(() => {
+  if (localAnim.value === 'boarding') return 'boarding'
+  if (localAnim.value === 'alighting') return 'alighting'
+  return shift.value?.stage ?? 'idle'
+})
+
+const currentOrder = computed<TaxiRideOrder | null>(() => shift.value?.currentOrder ?? null)
+const incomingDispatch = computed<TaxiRideOrder | null>(() => shift.value?.pendingDispatch ?? null)
+const listening = computed(() => shift.value?.listening ?? true)
+const hallOffers = computed(() => shift.value?.hallOffers ?? [])
+const completedOrders = computed(() => shift.value?.completedOrders ?? [])
+
+/** 当前阶段对应的停靠泊位与乘客站立几何信息（上车点或下客点） */
+const activeStop = computed<TaxiStopGeometry | null>(() => {
+  const ord = currentOrder.value ?? pendingDropoffOrder
+  if (!ord) return null
+  const st = effectiveStage.value
+  if (st === 'to_pickup' || st === 'boarding' || st === 'verify_tail') {
+    return resolveTaxiStopGeometry(ord.pickupPoiId)
+  }
+  if (st === 'to_dropoff' || st === 'alighting') {
+    return resolveTaxiStopGeometry(ord.dropoffPoiId)
+  }
+  return null
+})
+
+/** 仅当已通过上车动画且服务端处于 verify_tail 时弹出手机尾号核验窗 */
+const verifyOrder = computed<TaxiRideOrder | null>(() => {
+  if (localAnim.value !== 'none') return null
+  if (shift.value?.stage === 'verify_tail' && shift.value.currentOrder) {
+    return shift.value.currentOrder
+  }
+  return null
+})
+
+// 同步服务端阶段到物理引擎目标点与驻车锁定
+function syncEngineTargetFromShift() {
+  const s = shift.value
+  if (!s) return
+  const lockCar = localAnim.value !== 'none' || s.stage === 'verify_tail'
+  engine.setHoldBrake(lockCar)
+
+  if (s.stage === 'to_pickup' && s.currentOrder) {
+    const stop = resolveTaxiStopGeometry(s.currentOrder.pickupPoiId)
+    engine.setMissionTarget({
+      active: true,
+      carrying: false,
+      destinationName: stop.poiName,
+      task: `接${s.currentOrder.passengerName}`,
+      finishLabel: `停稳接 ${s.currentOrder.passengerName} 上车`,
+      passenger: s.currentOrder.passengerName,
+      passengerNote: s.currentOrder.note,
+      targetX: stop.parkX,
+      targetZ: stop.parkZ,
+      targetRadius: stop.parkRadius,
+    })
+  } else if (s.stage === 'to_dropoff' && s.currentOrder) {
+    const stop = resolveTaxiStopGeometry(s.currentOrder.dropoffPoiId)
     engine.setMissionTarget({
       active: true,
       carrying: true,
-      destinationName: legacy.dropoffName,
-      task: `送${legacy.passengerName}`,
-      finishLabel: '到达终点下客',
-      passenger: legacy.passengerName,
-      passengerNote: legacy.note,
-      targetX: taxiPoiTarget(legacy.dropoffPoiId).parkX,
-      targetZ: taxiPoiTarget(legacy.dropoffPoiId).parkZ,
-      targetRadius: 13,
+      destinationName: stop.poiName,
+      task: `送${s.currentOrder.passengerName}`,
+      finishLabel: '到达下客停靠区结算',
+      passenger: s.currentOrder.passengerName,
+      passengerNote: s.currentOrder.note,
+      targetX: stop.parkX,
+      targetZ: stop.parkZ,
+      targetRadius: stop.parkRadius,
     })
+  } else if (s.stage === 'idle' && localAnim.value === 'none') {
+    engine.setMissionTarget({ active: false, carrying: false })
   }
-} else {
-  engine.setMissionTarget({ active: false, carrying: false })
-  hallOffers.value = generateTaxiOffers(engine.state.x, engine.state.z, 4, 'hall', offerSeq)
-  offerSeq += 4
 }
 
-// 打开大地图、虚拟手机或处理突发事件卡片时自动暂停驾驶输入与时间
+// 初始化阶段先同步一次物理引擎目标点，避免 watch immediate 在 hud 声明前调用 syncHud()
+syncEngineTargetFromShift()
+
+watch(
+  () => [shift.value?.stage, shift.value?.currentOrder?.id, localAnim.value] as const,
+  () => {
+    syncEngineTargetFromShift()
+    syncHud()
+  },
+)
+
+watch(incomingDispatch, (next, prev) => {
+  if (next && next.id !== prev?.id) {
+    dispatchCountdown.value = 15
+  } else if (!next) {
+    dispatchCountdown.value = 0
+  }
+})
+
+// 打开大地图、虚拟手机、尾号核验或突发事件卡片时暂停驾驶物理；上下车演出期间保持 3D 渲染运行
 const paused = computed(() =>
-  props.locked || showMap.value || phoneOpen.value || !!activeEvent.value || inactive.value,
+  props.locked || showMap.value || phoneOpen.value || !!activeEvent.value || !!verifyOrder.value || inactive.value,
 )
 
 // N 键大地图交互状态
@@ -190,6 +319,10 @@ const hud = reactive({
   batteryPct: engine.state.batteryPct,
   regenLevel: engine.state.regenLevel as RegenLevel,
   regenActive: false,
+  turnSignal: 'none' as 'none' | 'left' | 'right',
+  hazardOn: false,
+  blinkOn: false,
+  boosting: false,
   stars: 5,
   districtName: engine.districtName,
   roadName: engine.roadName,
@@ -199,15 +332,23 @@ const hud = reactive({
   chunkX: engine.chunkCoord.cx,
   chunkZ: engine.chunkCoord.cz,
   nearbyStatics: 0,
+  hotSwapText: '',
   hasTarget: engine.hasActiveTarget,
   targetX: engine.order.targetX,
   targetZ: engine.order.targetZ,
+  passengerX: 0,
+  passengerZ: 0,
+  hasPassengerMarker: false,
   distance: engine.roadRoute.distanceMeters,
+  directDistance: 0,
   routePolyline: '',
   inside: false,
   parked: false,
+  stopProgress: 0,
   impactFlash: false,
   feedback: '',
+  directorBanner: '',
+  nearbyCamera: null as NearbyCameraHint | null,
   warning: null as ForwardWarning | null,
   accidents: [] as AccidentRecord[],
   movingCount: 0,
@@ -219,6 +360,8 @@ const hud = reactive({
   relativeBearingDeg: 0,
   miniDots: [] as { id: string; x: number; z: number; color: string; r: number }[],
   signalDots: [] as { id: string; x: number; z: number; color: string }[],
+  paxScreen: { visible: false, clamped: false, x: 0, y: 0, edgeAngleDeg: 0, distanceM: 0 } as ScreenMarkerProjection,
+  stopScreen: { visible: false, clamped: false, x: 0, y: 0, edgeAngleDeg: 0, distanceM: 0 } as ScreenMarkerProjection,
 })
 
 const controls = reactive<DriveControls>({
@@ -227,6 +370,7 @@ const controls = reactive<DriveControls>({
   left: false,
   right: false,
   handbrake: false,
+  boost: false,
 })
 
 type ControlKey = keyof DriveControls
@@ -236,10 +380,68 @@ const activeInputs: Record<ControlKey, Set<string>> = {
   left: new Set(),
   right: new Set(),
   handbrake: new Set(),
+  boost: new Set(),
+}
+
+// 轻量原生 WebAudio 转向灯/双闪“哒-嗒”继电器音效（无外部资源，自动适配浏览器静音策略）
+let audioCtx: AudioContext | null = null
+let lastBlinkPhase = -1
+function playRelayTick(high: boolean) {
+  try {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!Ctx) return
+      audioCtx = new Ctx()
+    }
+    if (audioCtx.state === 'suspended') void audioCtx.resume()
+    const now = audioCtx.currentTime
+    const osc = audioCtx.createOscillator()
+    const gain = audioCtx.createGain()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(high ? 980 : 690, now)
+    gain.gain.setValueAtTime(0.045, now)
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032)
+    osc.connect(gain)
+    gain.connect(audioCtx.destination)
+    osc.start(now)
+    osc.stop(now + 0.035)
+  } catch {
+    // 忽略浏览器音频上下文限制
+  }
+}
+
+function toggleLeftSignal() {
+  if (paused.value || localAnim.value !== 'none') return
+  engine.toggleTurnSignal('left')
+  syncHud()
+}
+
+function toggleRightSignal() {
+  if (paused.value || localAnim.value !== 'none') return
+  engine.toggleTurnSignal('right')
+  syncHud()
+}
+
+function toggleHazardLight() {
+  if (paused.value || localAnim.value !== 'none') return
+  engine.toggleHazard()
+  syncHud()
+}
+
+function toggleWeather() {
+  weatherMode.value = weatherMode.value === 'clear' ? 'rain' : 'clear'
+  engine.setWeather(weatherMode.value)
+  scene3d.value?.setWeather(weatherMode.value)
+  engine.tell(
+    weatherMode.value === 'rain'
+      ? '🌧️ 广式雷阵雨突袭！路面湿滑制动距离变长，建议减速并视情况开启双闪 (F)'
+      : '☀️ 雨过天晴，羊城路面恢复干燥抓地力',
+    3.4,
+  )
 }
 
 function setControl(key: ControlKey, source: string, down: boolean) {
-  if (down && !paused.value) activeInputs[key].add(source)
+  if (down && !paused.value && localAnim.value === 'none') activeInputs[key].add(source)
   else activeInputs[key].delete(source)
   controls[key] = activeInputs[key].size > 0
 }
@@ -252,7 +454,7 @@ function releaseAll() {
 }
 
 const clockText = computed(() => {
-  const baseH = [8, 12, 18][props.slot] ?? 8
+  const baseH = [8, 12, 18][props.game.slot] ?? 8
   const mins = Math.floor(engine.state.elapsed / 10)
   const hh = String(baseH + Math.floor(mins / 60)).padStart(2, '0')
   const mm = String(mins % 60).padStart(2, '0')
@@ -280,192 +482,308 @@ function setRegen(level: RegenLevel) {
 }
 
 function openPhone(tab: 'hall' | 'trip' | 'mine') {
+  if (verifyOrder.value || localAnim.value !== 'none') return
   phoneTab.value = tab
   phoneOpen.value = true
 }
 
-function refreshHall() {
-  hallOffers.value = generateTaxiOffers(engine.state.x, engine.state.z, 4, 'hall', offerSeq)
-  offerSeq += 4
-}
-
-/** 接单（自主抢单或确认系统派单）-> 进入「前往乘客上车点」阶段 */
-function acceptOrder(order: TaxiRideOrder) {
-  currentOrder.value = order
-  orderStage.value = 'to_pickup'
-  incomingDispatch.value = null
-  randomEventsTriggeredThisTrip = 0
-  nextRandomEventTimer = 14 + Math.random() * 10
-  const pickupPoi = taxiPoiTarget(order.pickupPoiId)
-  engine.setMissionTarget({
-    active: true,
-    carrying: false,
-    destinationName: order.pickupName,
-    task: `接${order.passengerName}`,
-    finishLabel: `接 ${order.passengerName} 上车`,
-    passenger: order.passengerName,
-    passengerNote: order.note,
-    targetX: pickupPoi.parkX,
-    targetZ: pickupPoi.parkZ,
-    targetRadius: Math.max(12, pickupPoi.parkRadius + 2),
+async function toggleListening() {
+  const res = await sendTaxi({
+    type: 'toggle_listening',
+    listening: !listening.value,
+    x: engine.state.x,
+    z: engine.state.z,
+    yaw: engine.state.yaw,
   })
-  hallOffers.value = hallOffers.value.filter(o => o.id !== order.id)
-  if (hallOffers.value.length < 3) refreshHall()
-  phoneOpen.value = false
-  engine.tell(`已接单！前往 ${order.pickupName} 接 ${order.passengerName}`)
-  syncHud()
+  if (res.notice) engine.tell(res.notice, 2.6)
 }
 
-function grabOrder(orderId: string) {
-  if (orderStage.value !== 'idle') return
-  const found = hallOffers.value.find(o => o.id === orderId)
-  if (found) acceptOrder(found)
+async function refreshHall() {
+  const res = await sendTaxi({
+    type: 'refresh_hall',
+    x: engine.state.x,
+    z: engine.state.z,
+  })
+  if (res.notice) engine.tell(res.notice, 2.2)
 }
 
-function acceptDispatch() {
+async function grabOrder(orderId: string) {
+  if (effectiveStage.value !== 'idle' || taxiPending.value) return
+  const res = await sendTaxi({
+    type: 'grab_order',
+    orderId,
+    x: engine.state.x,
+    z: engine.state.z,
+    yaw: engine.state.yaw,
+  })
+  if (res.ok) {
+    phoneOpen.value = false
+    randomEventsTriggeredThisTrip = 0
+    nextRandomEventTimer = 15 + Math.random() * 10
+    if (res.notice) engine.tell(res.notice, 3.6)
+  } else if (res.error) {
+    engine.tell(res.error, 3.0)
+  }
+}
+
+async function acceptDispatch() {
+  if (!incomingDispatch.value || taxiPending.value) return
+  const res = await sendTaxi({
+    type: 'accept_dispatch',
+    x: engine.state.x,
+    z: engine.state.z,
+    yaw: engine.state.yaw,
+  })
+  if (res.ok) {
+    phoneOpen.value = false
+    randomEventsTriggeredThisTrip = 0
+    nextRandomEventTimer = 15 + Math.random() * 10
+    if (res.notice) engine.tell(res.notice, 3.6)
+  } else if (res.error) {
+    engine.tell(res.error, 3.0)
+  }
+}
+
+async function skipDispatch() {
   if (!incomingDispatch.value) return
-  acceptOrder(incomingDispatch.value)
+  nextDispatchTimer = 14 + Math.random() * 8
+  const res = await sendTaxi({ type: 'skip_dispatch' }, { silentBusy: true })
+  if (res.notice) engine.tell(res.notice, 2.2)
 }
 
-function skipDispatch() {
-  incomingDispatch.value = null
-  nextDispatchTimer = 15 + Math.random() * 8
-  engine.tell('已跳过本笔系统派单，继续听单中')
+async function cancelPickupOrder() {
+  if (effectiveStage.value !== 'to_pickup' || taxiPending.value) return
+  const res = await sendTaxi({ type: 'cancel_pickup' })
+  if (res.ok) {
+    phoneOpen.value = false
+    nextDispatchTimer = 8
+    if (res.notice) engine.tell(res.notice, 3.0)
+  }
 }
 
-/** 到达上车点停稳 -> 弹出核验上车与「提醒系好安全带」交互 */
-function startPickupBoarding() {
-  if (!currentOrder.value) return
-  activeEvent.value = buildTaxiEvent('seatbelt_reminder', currentOrder.value, engine.roadName)
-}
-
-/** 乘客落座后正式进入「行驶至终点」阶段 */
-function beginTripToDropoff() {
+/** 停稳在上车泊位 -> 服务端确认到点 -> 播乘客走近车门上车动画 -> 自动弹出手机尾号后四位核验 */
+async function startPickupBoarding() {
   const ord = currentOrder.value
-  if (!ord) return
-  orderStage.value = 'to_dropoff'
-  randomEventsTriggeredThisTrip = 0
-  nextRandomEventTimer = 12 + Math.random() * 10
-  const dropPoi = taxiPoiTarget(ord.dropoffPoiId)
-  engine.setMissionTarget({
-    active: true,
-    carrying: true,
-    destinationName: ord.dropoffName,
-    task: `送${ord.passengerName}`,
-    finishLabel: '到达终点下客',
-    passenger: ord.passengerName,
-    passengerNote: ord.note,
-    targetX: dropPoi.parkX,
-    targetZ: dropPoi.parkZ,
-    targetRadius: Math.max(12, dropPoi.parkRadius + 2),
+  if (!ord || effectiveStage.value !== 'to_pickup' || taxiPending.value) return
+  releaseAll()
+  const res = await sendTaxi({
+    type: 'arrive_pickup',
+    orderId: ord.id,
+    x: engine.state.x,
+    z: engine.state.z,
+    yaw: engine.state.yaw,
   })
-  syncHud()
-}
-
-/** 到达终点停稳 -> 偶发遗落物品提醒 -> 结算本单好评/差评并回到空车听单 */
-function triggerDropoffFinish() {
-  if (!currentOrder.value) return
-  if (Math.random() < 0.35 && !pendingDropoffComplete) {
-    pendingDropoffComplete = true
-    activeEvent.value = buildTaxiEvent('lost_item', currentOrder.value, engine.roadName)
+  if (!res.ok) {
+    if (res.error) engine.tell(res.error, 3.0)
     return
   }
-  completeCurrentOrder()
+  verifyError.value = ''
+  localAnim.value = 'boarding'
+  animProgress.value = 0
+  engine.setHoldBrake(true)
+  engine.tell(`${ord.passengerName} 看到你靠边停稳，正从路边走来上车…`, 2.6)
 }
 
-function completeCurrentOrder() {
-  const ord = currentOrder.value
-  if (!ord) return
-  pendingDropoffComplete = false
-  const review = evaluateTaxiReview(ord, Math.floor(engine.state.comfort))
-  ord.review = review
-  const net = ord.baseFare + ord.tip + ord.compensation
-  shiftIncome.value += net
-  completedOrders.value = [ord, ...completedOrders.value]
-  latestReview.value = { order: ord, review }
-  reviewDismissTimer = 6.5
+/** 提交玩家输入的 4 位手机尾号至服务端权威核验 */
+async function handleSubmitTailCode(code: string) {
+  const ord = verifyOrder.value
+  if (!ord || taxiPending.value) return
+  verifyError.value = ''
+  const res = await sendTaxi({
+    type: 'verify_tail',
+    orderId: ord.id,
+    code,
+  })
+  if (!res.ok) {
+    verifyError.value = res.error || '尾号核验失败，请重新输入。'
+    return
+  }
+  if (res.verifyOk === false) {
+    verifyError.value = res.notice || '尾号不一致，请核对乘客后四位数字！'
+    return
+  }
+  verifyError.value = ''
+  if (res.notice) engine.tell(res.notice, 2.6)
+}
 
-  currentOrder.value = null
-  orderStage.value = 'idle'
-  nextDispatchTimer = 9 + Math.random() * 7
-  engine.setMissionTarget({ active: false, carrying: false })
-  engine.state.comfort = 100
-  refreshHall()
-  engine.tell(`行程完成 +¥${net} · ${review.good ? '收到乘客好评！' : '收到乘客差评'}`)
-  syncHud()
+/** 尾号核验通过后，确认是否提醒系安全带并正式发车计费 */
+async function handleDepartTrip(remindSeatbelt: boolean) {
+  const ord = verifyOrder.value
+  if (!ord || !ord.tailVerified || taxiPending.value) return
+  const res = await sendTaxi({
+    type: 'depart_trip',
+    orderId: ord.id,
+    remindSeatbelt,
+  })
+  if (res.ok) {
+    randomEventsTriggeredThisTrip = 0
+    nextRandomEventTimer = 13 + Math.random() * 10
+    engine.setHoldBrake(false)
+    if (res.notice) engine.tell(res.notice, 3.6)
+  } else if (res.error) {
+    verifyError.value = res.error
+  }
+}
+
+/** 停稳在下客泊位 -> 播乘客下车走向路边挥别动画 -> 偶发遗落物提醒 -> 服务端即时入账结算 */
+function triggerDropoffFinish() {
+  const ord = currentOrder.value
+  if (!ord || effectiveStage.value !== 'to_dropoff' || taxiPending.value) return
+  releaseAll()
+  pendingDropoffOrder = ord
+  alightingFinalized = false
+  localAnim.value = 'alighting'
+  animProgress.value = 0
+  engine.setHoldBrake(true)
+  engine.tell(`已靠边停稳，${ord.passengerName} 正在下车走往 ${ord.dropoffName}…`, 2.4)
+}
+
+async function finalizeDropoffAfterAlight() {
+  const ord = currentOrder.value
+  if (!ord) {
+    localAnim.value = 'none'
+    pendingDropoffOrder = null
+    engine.setHoldBrake(false)
+    return
+  }
+
+  // 35% 概率触发后座遗落物品提醒（仅一次）
+  if (!pendingAlightAfterLostItem && !ord.resolvedEvents.includes('lost_item') && Math.random() < 0.35) {
+    pendingAlightAfterLostItem = true
+    localAnim.value = 'none'
+    activeEvent.value = buildTaxiEvent('lost_item', ord, engine.roadName, shift.value.hasDashcam)
+    return
+  }
+
+  pendingAlightAfterLostItem = false
+  const res = await sendTaxi({
+    type: 'complete_dropoff',
+    orderId: ord.id,
+    comfort: Math.floor(engine.state.comfort),
+    x: engine.state.x,
+    z: engine.state.z,
+    yaw: engine.state.yaw,
+    batteryPct: engine.state.batteryPct,
+    regenLevel: engine.state.regenLevel,
+  })
+  localAnim.value = 'none'
+  pendingDropoffOrder = null
+  engine.setHoldBrake(false)
+
+  if (res.ok && res.completedOrder?.review) {
+    latestReview.value = { order: res.completedOrder, review: res.completedOrder.review }
+    reviewDismissTimer = 7.5
+    engine.state.comfort = 100
+    nextDispatchTimer = 7 + Math.random() * 6
+    if (res.notice) engine.tell(res.notice, 4.0)
+  } else if (res.error) {
+    engine.tell(res.error, 3.0)
+  }
 }
 
 function arriveAction() {
-  if (!hud.parked || paused.value) return
-  if (orderStage.value === 'to_pickup') startPickupBoarding()
-  else if (orderStage.value === 'to_dropoff') triggerDropoffFinish()
+  if (!hud.parked || paused.value || localAnim.value !== 'none') return
+  if (effectiveStage.value === 'to_pickup') startPickupBoarding()
+  else if (effectiveStage.value === 'to_dropoff') triggerDropoffFinish()
 }
 
-/** 主动提醒系安全带（若上车跳过提醒，可随时通过右下角「乘客」或手机补提醒） */
-function remindSeatbeltNow() {
+/** 途中主动补提醒乘客系安全带 */
+async function remindSeatbeltNow() {
   const ord = currentOrder.value
-  if (!ord || ord.seatbeltReminded) return
-  ord.seatbeltReminded = true
-  ord.moodScore = Math.min(100, ord.moodScore + 6)
-  engine.tell(`已提醒 ${ord.passengerName} 系好后排安全带（好感 +6）`)
-  syncHud()
+  if (!ord || ord.seatbeltReminded || taxiPending.value) return
+  const res = await sendTaxi({ type: 'remind_seatbelt', orderId: ord.id })
+  if (res.notice) engine.tell(res.notice, 2.8)
 }
 
-/** 触发一次行驶途中随机交互事件（支持 6 大突发路况 + 车内乘客互动） */
-function triggerRandomTripEvent(forcedKind?: TaxiEventKind) {
-  if (activeEvent.value) return
-  const pool: TaxiEventKind[] = orderStage.value === 'to_dropoff'
-    ? ['rear_ended', 'cut_off', 'traffic_jam', 'scam_pedestrian', 'ac_request', 'rush_request']
-    : ['rear_ended', 'cut_off', 'traffic_jam', 'scam_pedestrian']
-  const kind = forcedKind ?? pool[Math.floor(Math.random() * pool.length)]
+/** 仅在真实发生碰撞/碰瓷现场时，打开对应的真实事故定责现场面板 */
+function openRealAccidentModal(kind: TaxiEventKind) {
+  if (activeEvent.value || verifyOrder.value || localAnim.value !== 'none') return
   phoneOpen.value = false
-  activeEvent.value = buildTaxiEvent(kind, currentOrder.value, engine.roadName)
+  quickPassengerCue.value = null
+  activeEvent.value = buildTaxiEvent(kind, currentOrder.value, engine.roadName, shift.value.hasDashcam)
 }
 
-function handleEventChoice(opt: TaxiEventOption) {
+/** 调试面板主动在真实 3D 道路上导演一个物理场景（追尾车/别车/塞车/碰瓷） */
+function spawnRealScenarioNow(kind: RealScenarioKind) {
+  const out = director.spawnScenario(engine, kind)
+  if (out) engine.tell(out.text, 4.0)
+  else engine.tell('请先驶上 A/B 级主干道直道再触发真实路况演出', 2.4)
+}
+
+/** 边开边一键响应车内乘客语音需求（按 Y 键，不打断驾驶） */
+async function respondQuickCue() {
+  const cue = quickPassengerCue.value
+  if (!cue || taxiPending.value) return
+  quickPassengerCue.value = null
+  quickCueTimer = 0
+  if (cue.kind === 'ac_yes') engine.adjustBattery(-2)
+  const res = await sendTaxi({
+    type: 'quick_interact',
+    kind: cue.kind,
+    roadName: engine.roadName,
+  })
+  if (res.notice) engine.tell(res.notice, 3.2)
+}
+
+/** 触发电子监控抓拍白色爆闪 + 服务端权威扣分罚款（12 分扣光停运 7 天） */
+async function handleCameraTriggered(ev: { kind: 'red_light' | 'speeding' | 'solid_line'; camera: { id: string; name: string }; roadName: string; detail: string }) {
+  cameraFlash.value = true
+  window.setTimeout(() => { cameraFlash.value = false }, 360)
+
+  const rule = CAMERA_PENALTIES[ev.kind]
+  const res = await sendTaxi({
+    type: 'camera_ticket',
+    kind: ev.kind,
+    cameraId: ev.camera.id,
+    roadName: ev.roadName,
+    detail: ev.detail,
+  })
+  const remaining = res.game?.driverLicense?.points ?? Math.max(0, license.value.points - rule.points)
+  const suspended = Boolean(res.licenseSuspendedNow || remaining <= 0)
+  cameraTicketBanner.value = {
+    title: `电子眼抓拍 · ${rule.label}`,
+    detail: `${ev.camera.name}：${ev.detail}`,
+    points: rule.points,
+    fine: rule.fine,
+    remaining,
+    suspended,
+  }
+  cameraBannerTimer = suspended ? 12 : 6.5
+  if (res.notice) engine.tell(res.notice, 4.5)
+}
+
+async function handleEventChoice(opt: TaxiEventOption) {
   const ev = activeEvent.value
-  if (!ev) return
+  if (!ev || taxiPending.value) return
   activeEvent.value = null
 
-  if (opt.cashDelta !== 0) {
-    shiftPenalties.value += opt.cashDelta
-    if (currentOrder.value) {
-      if (opt.cashDelta > 0) currentOrder.value.tip += opt.cashDelta
-      else currentOrder.value.compensation += opt.cashDelta
-    } else {
-      shiftIncome.value += opt.cashDelta
-    }
-  }
-  if (currentOrder.value) {
-    currentOrder.value.moodScore = Math.max(0, Math.min(100, currentOrder.value.moodScore + opt.moodDelta))
-    if (opt.markSeatbelt) currentOrder.value.seatbeltReminded = true
-    if (opt.markAc) currentOrder.value.acAdjusted = true
-  }
+  const res = await sendTaxi({
+    type: 'resolve_event',
+    eventKind: ev.kind,
+    optionId: opt.id,
+    roadName: engine.roadName,
+  })
   if (opt.comfortDelta !== 0) engine.adjustComfort(opt.comfortDelta)
   if (opt.batteryDelta) engine.adjustBattery(opt.batteryDelta)
   engine.applySpeedAction(opt.speedAction)
-  engine.tell(opt.outcomeText, 3.6)
+  engine.tell(res.notice || opt.outcomeText, 3.6)
 
-  if (ev.kind === 'seatbelt_reminder') {
-    beginTripToDropoff()
-  } else if (ev.kind === 'lost_item' && pendingDropoffComplete) {
-    completeCurrentOrder()
+  if (ev.kind === 'lost_item' && pendingAlightAfterLostItem) {
+    await finalizeDropoffAfterAlight()
   }
   syncHud()
 }
 
-/** 收工结算本班（将本班成绩交由现有服务端 rules.ts 落盘） */
-function finishShift() {
+async function finishShift() {
+  if (taxiPending.value) return
   phoneOpen.value = false
-  if (props.stage === 'pickup') {
-    // 兼容现有两步状态机：pickup 需先 arrive 进入 hospital，这里先触发 arrive
-    emit('action', 'arrive')
-    return
+  const res = await sendTaxi({
+    type: 'finish_shift',
+    comfort: Math.floor(engine.state.comfort),
+  })
+  if (!res.ok && res.error) {
+    engine.tell(res.error, 3.2)
   }
-  const goodShift = completedOrders.value.length > 0
-    ? completedOrders.value.filter(o => o.review?.good).length >= Math.ceil(completedOrders.value.length / 2)
-    : hud.comfort >= 60
-  emit('action', goodShift ? 'smooth' : 'hard')
 }
 
 function rerollScenarios() {
@@ -485,16 +803,32 @@ function resetCar() {
   syncHud()
 }
 
+// === 四步行程指引条状态 ===
+const missionStepIndex = computed(() => {
+  const st = effectiveStage.value
+  if (st === 'idle') return 0
+  if (st === 'to_pickup' || st === 'boarding') return 1
+  if (st === 'verify_tail') return 2
+  return 3
+})
+
+const missionSteps = [
+  { key: 'accept', label: '派单接单' },
+  { key: 'pickup', label: '靠边接驾' },
+  { key: 'verify', label: '尾号核验' },
+  { key: 'dropoff', label: '送达结算' },
+] as const
+
 // === 右下角共用「上 Logo 下文字」菜单（6 项核心高频功能） ===
 const dockItems = computed<DockItem[]>(() => [
   {
     id: 'hall',
     label: '接单大厅',
     icon: ClipboardList,
-    badge: orderStage.value === 'idle' ? hallOffers.value.length : undefined,
+    badge: effectiveStage.value === 'idle' ? hallOffers.value.length : undefined,
     badgeTone: 'warn',
     active: phoneOpen.value && phoneTab.value === 'hall',
-    title: '自主抢单与系统派单大厅 (P)',
+    title: `自主抢单与系统派单大厅 (${formatKeyCode(bindings.rider_phone)})`,
   },
   {
     id: 'regen',
@@ -509,10 +843,10 @@ const dockItems = computed<DockItem[]>(() => [
     id: 'passenger',
     label: '乘客互动',
     icon: MessageSquare,
-    badge: currentOrder.value && orderStage.value === 'to_dropoff' && !currentOrder.value.seatbeltReminded ? '!' : undefined,
+    badge: currentOrder.value && effectiveStage.value === 'to_dropoff' && !currentOrder.value.seatbeltReminded ? '!' : undefined,
     badgeTone: 'alert',
     active: phoneOpen.value && phoneTab.value === 'trip',
-    title: '提醒安全带、查看乘客状态与触发路况互动',
+    title: '提醒安全带、查看乘客特征与触发路况互动',
   },
   {
     id: 'mine',
@@ -528,13 +862,13 @@ const dockItems = computed<DockItem[]>(() => [
     label: '全城地图',
     icon: MapIcon,
     active: showMap.value,
-    title: '广州 3.2km 全城可缩放地图 (N)',
+    title: `广州 3.2km 全城可缩放地图 (${formatKeyCode(bindings.drive_citymap)})`,
   },
   {
     id: 'menu',
     label: '主菜单',
     icon: Menu,
-    title: '暂停、账本与系统设置 (Esc)',
+    title: '暂停、账本与返回大厅 (Esc)',
   },
 ])
 
@@ -542,7 +876,7 @@ function handleDockSelect(id: string) {
   if (id === 'hall') openPhone('hall')
   else if (id === 'regen') cycleRegen()
   else if (id === 'passenger') {
-    if (currentOrder.value && orderStage.value === 'to_dropoff' && !currentOrder.value.seatbeltReminded) {
+    if (currentOrder.value && effectiveStage.value === 'to_dropoff' && !currentOrder.value.seatbeltReminded) {
       remindSeatbeltNow()
     } else {
       openPhone('trip')
@@ -564,11 +898,27 @@ const distanceText = computed(() =>
   !hud.hasTarget ? '--' : hud.distance >= 1000 ? `${(hud.distance / 1000).toFixed(2)}km` : `${hud.distance}m`,
 )
 
+const confirmKeyLabel = computed(() => formatKeyCode(bindings.interact_confirm))
+
 const promptText = computed(() => {
-  if (hud.parked && orderStage.value === 'to_pickup') return `已到上车点 ${currentOrder.value?.pickupName}，按 Enter 接乘客`
-  if (hud.parked && orderStage.value === 'to_dropoff') return `已到终点 ${currentOrder.value?.dropoffName}，按 Enter 下客结算`
+  if (taxiError.value) return taxiError.value
+  if (localAnim.value === 'boarding' && currentOrder.value) {
+    return `${currentOrder.value.passengerName} 正从路边走向车门上车，请保持驻车…`
+  }
+  if (localAnim.value === 'alighting' && currentOrder.value) {
+    return `${currentOrder.value.passengerName} 已开门下车，正在结算本单车费…`
+  }
+  if (hud.parked && effectiveStage.value === 'to_pickup' && currentOrder.value) {
+    return `已停稳在上车泊位！按 ${confirmKeyLabel.value} 让 ${currentOrder.value.passengerName} 上车`
+  }
+  if (hud.parked && effectiveStage.value === 'to_dropoff' && currentOrder.value) {
+    return `已停稳在终点泊位！按 ${confirmKeyLabel.value} 让 ${currentOrder.value.passengerName} 下客结算`
+  }
+  if (hud.inside && !hud.parked) {
+    return `已驶入${effectiveStage.value === 'to_pickup' ? '上车' : '下客'}停靠泊位，请踩刹车稳稳停住（当前 ${hud.speedKmh} km/h）`
+  }
+  if (hud.directorBanner) return hud.directorBanner
   if (hud.feedback) return hud.feedback
-  if (hud.inside) return '已进入停靠黄圈，请刹停交接'
   if (hud.warning) {
     if (hud.warning.category === 'red_light') return `前方 ${hud.warning.distance}m ${hud.warning.label}，请减速停等`
     if (hud.warning.category === 'pedestrian') return `前方 ${hud.warning.distance}m 有行人，请礼让减速`
@@ -576,13 +926,15 @@ const promptText = computed(() => {
     if (hud.warning.category === 'roadwork') return `前方 ${hud.warning.distance}m 占道施工，请变道绕行`
     return `前方 ${hud.warning.distance}m ${hud.warning.label}，注意避让`
   }
-  if (orderStage.value === 'to_pickup' && currentOrder.value) {
-    return `前往上车点：${currentOrder.value.pickupName} 接 ${currentOrder.value.passengerName}`
+  if (effectiveStage.value === 'to_pickup' && currentOrder.value && activeStop.value) {
+    return `接驾：驶入【${activeStop.value.curbHint}】，路边挥手的是 ${currentOrder.value.passengerName}（${currentOrder.value.passengerLook.feature}）`
   }
-  if (orderStage.value === 'to_dropoff' && currentOrder.value) {
-    return `送 ${currentOrder.value.passengerName} 前往 ${currentOrder.value.dropoffName}${currentOrder.value.seatbeltReminded ? '' : '（未提醒安全带！）'}`
+  if (effectiveStage.value === 'to_dropoff' && currentOrder.value && activeStop.value) {
+    return `送客：前往【${activeStop.value.curbHint}】${currentOrder.value.seatbeltReminded ? '' : '（未提醒安全带！）'}`
   }
-  return listening.value ? '空车听单中 · 可按 P 打开接单大厅自主抢单' : '空车巡游中 · 打开右下角「接单大厅」抢单'
+  return listening.value
+    ? `空车听单中（${vehicleSpec.value.name}）· 可按 ${formatKeyCode(bindings.rider_phone)} 打开接单大厅自主抢单`
+    : `空车巡游中 · 按 ${formatKeyCode(bindings.rider_phone)} 打开「接单大厅」抢单`
 })
 
 const radarViewBox = computed(() => {
@@ -598,6 +950,10 @@ function syncHud() {
   hud.batteryPct = s.batteryPct
   hud.regenLevel = s.regenLevel
   hud.regenActive = s.regenActive
+  hud.turnSignal = s.turnSignal
+  hud.hazardOn = s.hazardOn
+  hud.blinkOn = Math.floor(s.elapsed * 2.5) % 2 === 0
+  hud.boosting = s.boosting
   hud.stars = engine.starRating
   hud.districtName = engine.districtName
   hud.roadName = engine.roadName
@@ -607,9 +963,24 @@ function syncHud() {
   hud.chunkX = engine.chunkCoord.cx
   hud.chunkZ = engine.chunkCoord.cz
   hud.nearbyStatics = engine.nearbyStaticCount
+  if (scene3d.value) {
+    hud.hotSwapText = scene3d.value.getTaxiHotSwapSummary().text
+  }
   hud.hasTarget = engine.hasActiveTarget
   hud.targetX = engine.order.targetX
   hud.targetZ = engine.order.targetZ
+
+  const stop = activeStop.value
+  const st = effectiveStage.value
+  hud.hasPassengerMarker = Boolean(stop) && (st === 'to_pickup' || st === 'boarding')
+  if (stop) {
+    hud.passengerX = stop.passengerX
+    hud.passengerZ = stop.passengerZ
+    hud.directDistance = Math.round(Math.hypot(stop.parkX - s.x, stop.parkZ - s.z))
+  } else {
+    hud.directDistance = 0
+  }
+
   if (engine.hasActiveTarget) {
     const route = engine.roadRoute
     hud.distance = route.distanceMeters
@@ -628,8 +999,11 @@ function syncHud() {
 
   hud.inside = engine.insideTarget
   hud.parked = engine.parked
+  hud.stopProgress = engine.stopProgress
   hud.impactFlash = engine.impactFlash
   hud.feedback = s.feedback
+  hud.directorBanner = director.liveBanner
+  hud.nearbyCamera = engine.nearbyCamera
   hud.warning = engine.warning
   hud.accidents = engine.accidents
   hud.playerX = s.x
@@ -672,27 +1046,63 @@ function syncHud() {
   })
 }
 
-const keyMap: Record<string, ControlKey> = {
-  KeyW: 'gas',
-  ArrowUp: 'gas',
-  KeyS: 'brake',
-  ArrowDown: 'brake',
-  KeyA: 'left',
-  ArrowLeft: 'left',
-  KeyD: 'right',
-  ArrowRight: 'right',
-  Space: 'handbrake',
+function resolveDriveControl(code: string): ControlKey | null {
+  if (code === bindings.drive_gas || code === 'ArrowUp') return 'gas'
+  if (code === bindings.drive_brake || code === 'ArrowDown') return 'brake'
+  if (code === bindings.drive_left || code === 'ArrowLeft') return 'left'
+  if (code === bindings.drive_right || code === 'ArrowRight') return 'right'
+  if (code === bindings.drive_handbrake) return 'handbrake'
+  if (code === bindings.drive_boost || code === 'ShiftLeft' || code === 'ShiftRight') return 'boost'
+  return null
 }
 
 function handleKey(e: KeyboardEvent) {
-  const mapped = keyMap[e.code]
+  const mapped = resolveDriveControl(e.code)
   if (e.type === 'keyup') {
     if (mapped) setControl(mapped, e.code, false)
     return
   }
   if (props.locked || e.ctrlKey || e.altKey || e.metaKey) return
 
-  // 突发事件弹窗打开时，支持键盘 1 / 2 / 3 快速决策
+  // 1. 手机尾号后四位核验窗激活期间：独占数字键盘与发车 1/2 快捷键，防误操作车辆
+  if (verifyOrder.value && !activeEvent.value) {
+    if (!verifyOrder.value.tailVerified) {
+      if (e.key >= '0' && e.key <= '9') {
+        eventModalRef.value?.pushDigit(e.key)
+        e.preventDefault()
+        return
+      }
+      if (e.code === 'Backspace') {
+        eventModalRef.value?.backspaceDigit()
+        e.preventDefault()
+        return
+      }
+      if (e.code === 'Escape') {
+        eventModalRef.value?.clearDigits()
+        e.preventDefault()
+        return
+      }
+      if (e.code === 'Enter') {
+        eventModalRef.value?.submitNow()
+        e.preventDefault()
+        return
+      }
+    } else {
+      if (e.key === '1' || e.code === 'Enter') {
+        handleDepartTrip(true)
+        e.preventDefault()
+        return
+      }
+      if (e.key === '2') {
+        handleDepartTrip(false)
+        e.preventDefault()
+        return
+      }
+    }
+    return
+  }
+
+  // 2. 突发事件弹窗打开时，支持键盘 1 / 2 / 3 快速决策
   if (activeEvent.value) {
     const num = Number(e.key)
     if (num >= 1 && num <= activeEvent.value.options.length) {
@@ -706,8 +1116,9 @@ function handleKey(e: KeyboardEvent) {
     if (mapped) e.preventDefault()
     return
   }
-  if (e.code === 'KeyP') {
-    phoneOpen.value = !phoneOpen.value
+  if (e.code === bindings.rider_phone) {
+    if (phoneOpen.value) phoneOpen.value = false
+    else openPhone(effectiveStage.value === 'idle' ? 'hall' : 'trip')
     e.preventDefault()
     return
   }
@@ -716,7 +1127,32 @@ function handleKey(e: KeyboardEvent) {
     e.preventDefault()
     return
   }
-  if (e.code === 'KeyN') {
+  if (e.code === bindings.drive_turn_left && !paused.value && localAnim.value === 'none') {
+    toggleLeftSignal()
+    e.preventDefault()
+    return
+  }
+  if (e.code === bindings.drive_turn_right && !paused.value && localAnim.value === 'none') {
+    toggleRightSignal()
+    e.preventDefault()
+    return
+  }
+  if (e.code === bindings.drive_hazard && !paused.value && localAnim.value === 'none') {
+    toggleHazardLight()
+    e.preventDefault()
+    return
+  }
+  if (e.code === 'KeyT' && !paused.value && localAnim.value === 'none') {
+    toggleWeather()
+    e.preventDefault()
+    return
+  }
+  if (e.code === 'KeyY' && quickPassengerCue.value && !paused.value) {
+    void respondQuickCue()
+    e.preventDefault()
+    return
+  }
+  if (e.code === bindings.drive_citymap) {
     if (phoneOpen.value) phoneOpen.value = false
     showMap.value = !showMap.value
     if (showMap.value) resetMapView()
@@ -730,34 +1166,34 @@ function handleKey(e: KeyboardEvent) {
     e.preventDefault()
     return
   }
-  if (e.code === 'KeyV') {
+  if (e.code === bindings.drive_camera) {
     cycleCamera()
     e.preventDefault()
     return
   }
-  if (e.code === 'KeyC') {
+  if (e.code === bindings.drive_hitbox) {
     showHitbox.value = !showHitbox.value
     e.preventDefault()
     return
   }
-  if (e.code === 'KeyR' && !paused.value) {
+  if (e.code === bindings.drive_reset && !paused.value && localAnim.value === 'none') {
     resetCar()
     e.preventDefault()
     return
   }
-  if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+  if ((e.code === bindings.interact_confirm || e.code === 'Enter') && !(e.target instanceof HTMLButtonElement)) {
     if (incomingDispatch.value) {
       acceptDispatch()
       e.preventDefault()
       return
     }
-    if (hud.parked) {
+    if (hud.parked && localAnim.value === 'none') {
       arriveAction()
       e.preventDefault()
       return
     }
   }
-  if (mapped && !paused.value) {
+  if (mapped && !paused.value && localAnim.value === 'none') {
     setControl(mapped, e.code, true)
     e.preventDefault()
   }
@@ -771,10 +1207,26 @@ function focusChanged() {
 let frame = 0
 let lastTime = 0
 let prevAccidentLen = 0
+
 function tick(now: number) {
   let seconds = Math.min((now - lastTime) / 1000, 0.08)
   lastTime = now
   const frameDt = seconds
+
+  // 乘客上车 / 下车 3D 步行动画推进
+  if (localAnim.value === 'boarding') {
+    animProgress.value = Math.min(1, animProgress.value + frameDt / 1.45)
+    if (animProgress.value >= 1) {
+      localAnim.value = 'none'
+      engine.tell(`${currentOrder.value?.passengerName ?? '乘客'}已落座后排，请核验手机尾号后四位`, 2.6)
+    }
+  } else if (localAnim.value === 'alighting') {
+    animProgress.value = Math.min(1, animProgress.value + frameDt / 1.25)
+    if (animProgress.value >= 1 && !alightingFinalized) {
+      alightingFinalized = true
+      void finalizeDropoffAfterAlight()
+    }
+  }
 
   while (seconds > 0) {
     const dt = Math.min(seconds, 1 / 60)
@@ -782,24 +1234,129 @@ function tick(now: number) {
     seconds -= dt
   }
 
-  // 监测真实 3D 碰撞/违章钩子 -> 直接触发「撞人了」或「主动别车撞车了」突发互动
+  // 1. 电子监控抓拍检测（闯红灯 / 超速 / 压实线 -> 白色爆闪 + 权威扣分罚款 + 12 分吊销停运 7 天）
+  const camEv = engine.consumeCameraTrigger()
+  if (camEv) {
+    void handleCameraTriggered(camEv)
+  }
+
+  // 1.5 规范打转向灯（Q/E）转弯加分 & 临停主动双闪（F）加分 + 柔和继电器滴答声
+  const sigEv = engine.consumeTurnSignalEvent()
+  if (sigEv) {
+    void sendTaxi(
+      {
+        type: 'quick_interact',
+        kind: sigEv.kind === 'turn_bonus' ? 'turn_signal_bonus' : 'hazard_park_bonus',
+        roadName: engine.roadName,
+      },
+      { silentBusy: true },
+    ).then(res => {
+      engine.tell(res.notice || `${sigEv.label}！`, 3.2)
+    })
+  }
+  const signalActive = engine.state.hazardOn || engine.state.turnSignal !== 'none'
+  if (signalActive) {
+    const phase = Math.floor(engine.state.elapsed * 2.5)
+    if (phase !== lastBlinkPhase) {
+      lastBlinkPhase = phase
+      playRelayTick(phase % 2 === 0)
+    }
+  } else {
+    lastBlinkPhase = -1
+  }
+  if (cameraTicketBanner.value && cameraBannerTimer > 0) {
+    cameraBannerTimer -= frameDt
+    if (cameraBannerTimer <= 0 && !cameraTicketBanner.value.suspended) {
+      cameraTicketBanner.value = null
+    }
+  }
+
+  // 2. 真实 3D 物理场景导演推进（后方追尾车 / 旁道恶意别车 / 前方拥堵车龙 / 路边碰瓷行人）
+  const canAutoDirector =
+    (effectiveStage.value === 'to_pickup' || effectiveStage.value === 'to_dropoff')
+    && !activeEvent.value
+    && !verifyOrder.value
+    && localAnim.value === 'none'
+    && licenseSuspendDaysLeft.value === 0
+  const dirOutcome = director.step(engine, frameDt, canAutoDirector)
+  if (dirOutcome) {
+    if (dirOutcome.type === 'cut_off_dodged') {
+      void sendTaxi({ type: 'quick_interact', kind: 'cut_off_dodged', roadName: dirOutcome.roadName }, { silentBusy: true })
+        .then(res => { if (res.notice) engine.tell(res.notice, 4.0) })
+    } else if (dirOutcome.type === 'scam_stopped') {
+      openRealAccidentModal('scam_pedestrian')
+    } else {
+      engine.tell(dirOutcome.text, 4.2)
+    }
+  }
+
+  // 3. 监测真实 3D 碰撞钩子 -> 按真实撞击部位与实体精确区分「被追尾」「自己撞车」「撞行人」
   if (engine.accidents.length > prevAccidentLen) {
     const newest = engine.accidents[0]
     prevAccidentLen = engine.accidents.length
-    if (newest?.category === 'red_light') {
-      violationCount.value++
-      if (currentOrder.value) currentOrder.value.violationsInTrip++
-    } else if (newest) {
-      accidentCount.value++
-      if (currentOrder.value) currentOrder.value.accidentsInTrip++
+    if (newest && newest.category !== 'red_light') {
+      void sendTaxi(
+        {
+          type: 'record_incident',
+          kind: 'accident',
+          label: newest.label,
+        },
+        { silentBusy: true },
+      )
     }
   }
   const hook = engine.consumeCollisionHook()
-  if (hook && !activeEvent.value) {
+  if (hook && !activeEvent.value && !verifyOrder.value && localAnim.value === 'none') {
+    const dirClass = director.classifyCollisionEntity(hook.entityId)
+    if (dirClass) director.haltActiveScenario(engine, engine.state.elapsed)
+
     if (hook.category === 'pedestrian') {
-      triggerRandomTripEvent('hit_pedestrian')
-    } else if (hook.category === 'traffic' && hook.impactSpeed >= 18) {
-      triggerRandomTripEvent('player_cut_crash')
+      // 撞上真实过街行人或没刹住撞上冲出来的碰瓷行人 -> 真实撞人救助现场
+      openRealAccidentModal('hit_pedestrian')
+    } else if (dirClass === 'rear_ender' || (hook.category === 'traffic' && hook.zone === 'rear' && hook.impactSpeed >= 10)) {
+      // 后方 NPC 车真实撞上玩家车尾 -> 真实被追尾定责现场（对方全责）
+      openRealAccidentModal('rear_ended')
+    } else if (dirClass === 'cut_offer') {
+      // 未能躲开恶意加塞车导致真实剐蹭 -> 恶意别车剐蹭现场
+      openRealAccidentModal('cut_off')
+    } else if ((hook.category === 'traffic' || hook.category === 'parked_car') && hook.impactSpeed >= 14) {
+      // 玩家车头/侧身主动撞上社会车或临停车 -> 玩家主动撞车全责现场
+      openRealAccidentModal('player_cut_crash')
+    }
+  }
+
+  // 4. 载客途中非阻塞语音轻互动（空调调温 / 赶时间），按 Y 边开边响应，不打断驾驶
+  if (quickPassengerCue.value) {
+    quickCueTimer -= frameDt
+    if (quickCueTimer <= 0) quickPassengerCue.value = null
+  } else if (
+    effectiveStage.value === 'to_dropoff'
+    && currentOrder.value
+    && engine.speedKmh >= 20
+    && !activeEvent.value
+    && !verifyOrder.value
+    && randomEventsTriggeredThisTrip < 1
+  ) {
+    nextQuickCueTimer -= frameDt
+    if (nextQuickCueTimer <= 0) {
+      randomEventsTriggeredThisTrip++
+      nextQuickCueTimer = 32
+      if (!currentOrder.value.acAdjusted) {
+        quickPassengerCue.value = {
+          kind: 'ac_yes',
+          speaker: currentOrder.value.passengerName,
+          text: '师傅，车里有点闷热，麻烦空调调凉一点（23°C）行吗？',
+          actionLabel: '调至 23°C (Y)',
+        }
+      } else {
+        quickPassengerCue.value = {
+          kind: 'rush_safe',
+          speaker: currentOrder.value.passengerName,
+          text: '师傅我有点赶时间，稳当守交规的前提下能稍微快点吗？',
+          actionLabel: '安心承诺高效驾驶 (Y)',
+        }
+      }
+      quickCueTimer = 10
     }
   }
 
@@ -809,41 +1366,85 @@ function tick(now: number) {
     if (reviewDismissTimer <= 0) latestReview.value = null
   }
 
-  // 空车听单：自动推送系统随机派单
-  if (orderStage.value === 'idle' && listening.value && !activeEvent.value) {
+  // 空车听单：向服务端请求顺路系统派单（驾照停运期间禁止听单）
+  if (effectiveStage.value === 'idle' && listening.value && licenseSuspendDaysLeft.value === 0 && !activeEvent.value && !verifyOrder.value) {
     if (incomingDispatch.value) {
       dispatchCountdown.value = Math.max(0, Number((dispatchCountdown.value - frameDt).toFixed(1)))
-      if (dispatchCountdown.value <= 0) skipDispatch()
-    } else {
+      if (dispatchCountdown.value <= 0) void skipDispatch()
+    } else if (!dispatchRequestInFlight) {
       nextDispatchTimer -= frameDt
       if (nextDispatchTimer <= 0) {
-        const offer = generateTaxiOffers(engine.state.x, engine.state.z, 1, 'dispatch', offerSeq++)[0]
-        if (offer) {
-          incomingDispatch.value = offer
-          dispatchCountdown.value = 14
-        }
+        dispatchRequestInFlight = true
         nextDispatchTimer = 16
+        void sendTaxi(
+          { type: 'request_dispatch', x: engine.state.x, z: engine.state.z },
+          { silentBusy: true },
+        ).finally(() => {
+          dispatchRequestInFlight = false
+        })
       }
     }
   }
 
-  // 载客或赶去接人途中（车在行驶时）随机触发途中互动/突发路况（每单最多 2 次）
-  if (orderStage.value !== 'idle' && engine.speedKmh >= 18 && !activeEvent.value && randomEventsTriggeredThisTrip < 2) {
-    nextRandomEventTimer -= frameDt
-    if (nextRandomEventTimer <= 0) {
-      randomEventsTriggeredThisTrip++
-      nextRandomEventTimer = 24 + Math.random() * 14
-      triggerRandomTripEvent()
+  // 低频同步车辆坐标与电量至服务端（每 12 秒一次，刷新续档位置精准）
+  vehicleSyncTimer += frameDt
+  if (vehicleSyncTimer >= 12 && localAnim.value === 'none' && !taxiPending.value) {
+    vehicleSyncTimer = 0
+    void sendTaxi(
+      {
+        type: 'sync_vehicle',
+        x: engine.state.x,
+        z: engine.state.z,
+        yaw: engine.state.yaw,
+        batteryPct: engine.state.batteryPct,
+        regenLevel: engine.state.regenLevel,
+      },
+      { silentBusy: true },
+    )
+  }
+
+  // 更新 3D 乘客招手/上下车实体、电子眼龙门架、港湾候车亭与碰瓷精模
+  const renderer = scene3d.value
+  if (renderer) {
+    const activeOrd = currentOrder.value ?? pendingDropoffOrder
+    const scamEntity = engine.entities.find(e => e.scripted === 'scam_ped')
+    renderer.updateTaxiVisuals({
+      stage: effectiveStage.value,
+      stop: activeStop.value,
+      passengerName: activeOrd?.passengerName,
+      passengerLook: activeOrd?.passengerLook ?? null,
+      animProgress: animProgress.value,
+      insideStop: engine.insideTarget,
+      parkedInStop: engine.parked,
+      carX: engine.state.x,
+      carZ: engine.state.z,
+      carYaw: engine.state.yaw,
+      carPitch: engine.state.pitch,
+      turnSignal: engine.state.turnSignal,
+      hazardOn: engine.state.hazardOn,
+      boosting: engine.state.boosting,
+      elapsed: engine.state.elapsed,
+      scammerPose: scamEntity
+        ? { x: scamEntity.x, z: scamEntity.z, yaw: scamEntity.yaw, walking: scamEntity.speed > 0.2 }
+        : null,
+    })
+
+    renderer.render(
+      engine,
+      cameraMode.value,
+      controls.brake || controls.handbrake || engine.regenBrakingLights || engine.holdBrake,
+      showHitbox.value,
+      frameDt,
+    )
+
+    const container = stageBoxRef.value
+    if (container) {
+      const projected = renderer.projectTaxiMarkers(container.clientWidth, container.clientHeight)
+      hud.paxScreen = projected.passenger
+      hud.stopScreen = projected.stopZone
     }
   }
 
-  scene3d.value?.render(
-    engine,
-    cameraMode.value,
-    controls.brake || controls.handbrake || engine.regenBrakingLights,
-    showHitbox.value,
-    frameDt,
-  )
   syncHud()
   frame = requestAnimationFrame(tick)
 }
@@ -864,11 +1465,28 @@ watch(paused, toggleLoop)
 onMounted(() => {
   const canvas = canvasRef.value!
   const container = stageBoxRef.value!
-  const renderer = new GuangzhouScene3D(canvas, engine, props.slot)
+  const renderer = new GuangzhouScene3D(canvas, engine, props.game.slot, 'car', vehicleSpec.value.assetId)
   scene3d.value = renderer
   const rect = container.getBoundingClientRect()
   renderer.resize(rect.width, rect.height)
+  renderer.updateTaxiVisuals({
+    stage: effectiveStage.value,
+    stop: activeStop.value,
+    passengerName: currentOrder.value?.passengerName,
+    passengerLook: currentOrder.value?.passengerLook ?? null,
+    animProgress: animProgress.value,
+    insideStop: engine.insideTarget,
+    parkedInStop: engine.parked,
+    carX: engine.state.x,
+    carZ: engine.state.z,
+    carYaw: engine.state.yaw,
+    elapsed: engine.state.elapsed,
+    scammerPose: null,
+  })
   renderer.render(engine, cameraMode.value, false, showHitbox.value, 0.016)
+  const projected = renderer.projectTaxiMarkers(rect.width, rect.height)
+  hud.paxScreen = projected.passenger
+  hud.stopScreen = projected.stopZone
   syncHud()
 
   resizeObserver = new ResizeObserver(([entry]) => {
@@ -902,10 +1520,130 @@ onUnmounted(() => {
   <div ref='stageBoxRef' class='gta-stage'>
     <canvas ref='canvasRef' class='gta-canvas'/>
 
-    <!-- 左上角：极简动态提示条 -->
-    <div class='gta-toast' :class='{ alert: hud.impactFlash || hud.warning }' role='status' aria-live='polite'>
+    <!-- 电子监控抓拍瞬时闪光灯特效 -->
+    <div v-if='cameraFlash' class='camera-flash-overlay' aria-hidden='true'/>
+
+    <!-- 前方 125m 电子监控语音播报胶囊（限速 / 闯红灯 / 压实线预警） -->
+    <div
+      v-if='hud.nearbyCamera && !showMap && !phoneOpen && !verifyOrder && !activeEvent'
+      class='taxi-cam-alert'
+      :class='{ overspeed: hud.nearbyCamera.camera.kind === "speed_line" && hud.speedKmh > hud.nearbyCamera.camera.speedLimitKmh }'
+    >
+      <Camera :size='15'/>
+      <span>
+        前方 <b>{{ hud.nearbyCamera.distance }}m</b> {{ hud.nearbyCamera.camera.name }}
+        <template v-if='hud.nearbyCamera.camera.kind === "speed_line"'>
+          · 限速 <b>{{ hud.nearbyCamera.camera.speedLimitKmh }}</b> km/h · 禁压实线
+        </template>
+        <template v-else>
+          · 抓拍闯红灯 / 实线变道
+        </template>
+      </span>
+    </div>
+
+    <!-- 电子眼抓拍扣分罚款横幅 -->
+    <div
+      v-if='cameraTicketBanner && !activeEvent && !verifyOrder'
+      class='taxi-ticket-banner'
+      :class='{ suspended: cameraTicketBanner.suspended }'
+      role='alert'
+    >
+      <div class='ttb-head'>
+        <strong><Camera :size='16'/>{{ cameraTicketBanner.title }}</strong>
+        <span>扣 {{ cameraTicketBanner.points }} 分 · 罚 ¥{{ cameraTicketBanner.fine }}</span>
+      </div>
+      <p>{{ cameraTicketBanner.detail }} ｜ 当前驾照剩余 <b>{{ cameraTicketBanner.remaining }}/{{ DRIVER_LICENSE_MAX_POINTS }} 分</b></p>
+      <div v-if='cameraTicketBanner.suspended' class='ttb-ban-row'>
+        <span>驾驶证 12 分已扣光！已触发 7 天（一周）禁接网约车单处罚，请收工返家。</span>
+        <button type='button' class='ttb-ban-btn' @click='finishShift'>立即收工返家</button>
+      </div>
+    </div>
+
+    <!-- 车内乘客非阻塞轻互动语音条（按 Y 边开边回应，不强行中断驾驶） -->
+    <div
+      v-if='quickPassengerCue && !activeEvent && !verifyOrder && !phoneOpen'
+      class='taxi-quick-cue'
+    >
+      <div class='tqc-body'>
+        <b>{{ quickPassengerCue.speaker }}</b>：「{{ quickPassengerCue.text }}」
+      </div>
+      <button type='button' class='tqc-btn' @click='respondQuickCue'>
+        {{ quickPassengerCue.actionLabel }}
+      </button>
+    </div>
+
+    <!-- 3D 屏幕投影追踪标牌：清晰分离指示「乘客站立位置」与「上车/下客停靠泊位」 -->
+    <div v-if='!showMap && !phoneOpen && !verifyOrder && !activeEvent' class='taxi-world-markers'>
+      <!-- 1. 乘客位置标牌（仅接驾/上车阶段显示） -->
+      <div
+        v-if='hud.paxScreen.visible && currentOrder && (effectiveStage === "to_pickup" || effectiveStage === "boarding")'
+        class='taxi-pin pax'
+        :class='{ clamped: hud.paxScreen.clamped }'
+        :style='{ left: `${hud.paxScreen.x}px`, top: `${hud.paxScreen.y}px` }'
+      >
+        <span v-if='hud.paxScreen.clamped' class='pin-dir' :style='{ transform: `rotate(${hud.paxScreen.edgeAngleDeg}deg)` }'>▲</span>
+        <UserCheck :size='14'/>
+        <div class='pin-text'>
+          <strong>乘客 · {{ currentOrder.passengerName }}</strong>
+          <small v-if='effectiveStage === "boarding"'>正走近车门上车…</small>
+          <small v-else>{{ hud.paxScreen.distanceM }}m · 路边挥手等车</small>
+        </div>
+      </div>
+
+      <!-- 2. 停靠泊位标牌（接驾与送客阶段均清晰提示） -->
+      <div
+        v-if='hud.stopScreen.visible && activeStop && (effectiveStage === "to_pickup" || effectiveStage === "to_dropoff")'
+        class='taxi-pin stop'
+        :class='{
+          dropoff: effectiveStage === "to_dropoff",
+          inside: hud.inside,
+          parked: hud.parked,
+          clamped: hud.stopScreen.clamped,
+        }'
+        :style='{ left: `${hud.stopScreen.x}px`, top: `${hud.stopScreen.y}px` }'
+      >
+        <span v-if='hud.stopScreen.clamped' class='pin-dir' :style='{ transform: `rotate(${hud.stopScreen.edgeAngleDeg}deg)` }'>▲</span>
+        <CircleParking v-if='!hud.parked' :size='15'/>
+        <CheckCircle2 v-else :size='15'/>
+        <div class='pin-text'>
+          <strong>{{ effectiveStage === 'to_pickup' ? '上车停靠区' : '下客停靠区' }} · {{ hud.stopScreen.distanceM }}m</strong>
+          <small v-if='hud.parked'>已停稳 · 按 {{ confirmKeyLabel }} {{ effectiveStage === 'to_pickup' ? '接乘客上车' : '下客结算' }}</small>
+          <small v-else-if='hud.inside'>已入泊位 · 请踩刹车刹停</small>
+          <small v-else>{{ activeStop.poiName }} 路边泊位</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- 顶部中央：四步行程进度条（接单 -> 靠边接驾 -> 尾号核验 -> 送达结算） -->
+    <div v-if='currentOrder' class='taxi-stepper' aria-label='网约车行程进度'>
+      <div
+        v-for='(step, idx) in missionSteps'
+        :key='step.key'
+        class='ts-item'
+        :class='{ done: idx < missionStepIndex, current: idx === missionStepIndex }'
+      >
+        <span class='ts-dot'>{{ idx < missionStepIndex ? '✓' : idx + 1 }}</span>
+        <span>{{ step.label }}</span>
+      </div>
+    </div>
+
+    <!-- 左上角：极简动态提示条 + 停靠泊位指引胶囊 -->
+    <div class='gta-toast' :class='{ alert: hud.impactFlash || hud.warning, ready: hud.parked }' role='status' aria-live='polite'>
       <span>{{ promptText }}</span>
-      <span class='gta-keys'><kbd>P</kbd>接单 <kbd>K</kbd>回收 <kbd>V</kbd>视角 <kbd>N</kbd>地图 <kbd>C</kbd>碰撞</span>
+      <div v-if='hud.inside && !hud.parked && (effectiveStage === "to_pickup" || effectiveStage === "to_dropoff")' class='taxi-stop-meter'>
+        <span>泊位刹停进度</span>
+        <div class='tsm-track'><i :style='{ width: `${Math.round(hud.stopProgress * 100)}%` }'/></div>
+        <b>{{ hud.speedKmh }} km/h</b>
+      </div>
+      <span class='gta-keys'>
+        <kbd>{{ formatKeyCode(bindings.drive_turn_left) }}/{{ formatKeyCode(bindings.drive_turn_right) }}</kbd>转向灯
+        <kbd>{{ formatKeyCode(bindings.drive_hazard) }}</kbd>双闪
+        <kbd>{{ formatKeyCode(bindings.drive_boost) }}</kbd>深踩加速
+        <kbd>{{ formatKeyCode(bindings.rider_phone) }}</kbd>接单
+        <kbd>K</kbd>回收
+        <kbd>{{ formatKeyCode(bindings.drive_camera) }}</kbd>视角
+        <kbd>{{ formatKeyCode(bindings.drive_citymap) }}</kbd>地图
+      </span>
     </div>
 
     <!-- 左上展开：3D 碰撞、空间哈希与车道断面监视器（按 C 开启） -->
@@ -919,6 +1657,7 @@ onUnmounted(() => {
         <div>道路等级：{{ hud.roadGrade ? ROAD_GRADE_LABEL[hud.roadGrade] : '非道路区域' }}</div>
         <div>动能回收：<b>{{ REGEN_CONFIG[hud.regenLevel].label }}</b> ｜ 电量 {{ Math.round(hud.batteryPct) }}%</div>
         <div>空间哈希检索 {{ hud.nearbyStatics }} 静态体 ｜ 车流 {{ hud.movingCount }} / 停靠 {{ hud.parkedCount }} / 行人 {{ hud.pedCount }}</div>
+        <div v-if='hud.hotSwapText'>{{ hud.hotSwapText }}</div>
         <div v-if='latestAccident'>
           最近：<b>{{ ZONE_LABEL[latestAccident.zone] }}</b> · {{ latestAccident.label }} · {{ latestAccident.impactSpeed }} km/h（{{ SEVERITY_LABEL[latestAccident.severity] }}）
         </div>
@@ -926,44 +1665,116 @@ onUnmounted(() => {
       <div class='gta-debug-actions'>
         <button type='button' :disabled='locked' @click='rerollScenarios'><RefreshCw :size='13'/>重抽车流</button>
         <button type='button' :disabled='locked' @click='resetCar'><Compass :size='13'/>回正车道</button>
-        <button type='button' @click='triggerRandomTripEvent()'>测随机路况</button>
+        <button type='button' @click='spawnRealScenarioNow("rear_ender")'>真追尾车</button>
+        <button type='button' @click='spawnRealScenarioNow("cut_offer")'>真别车</button>
+        <button type='button' @click='spawnRealScenarioNow("traffic_jam")'>真塞车</button>
+        <button type='button' @click='spawnRealScenarioNow("scam_ped")'>真碰瓷</button>
         <button v-if='hud.accidents.length' type='button' @click='clearAccidents'>清空</button>
       </div>
     </section>
 
-    <!-- 右上角：五星服务评分 + 荧光绿描边金额 + 轻视角/碰撞工具 -->
+    <!-- 右上角：五星服务评分 + 实时现金金额 + 驾驶证 12 分徽章 + 快捷工具 -->
     <div class='gta-top-right'>
       <div class='gta-stars' :aria-label='`服务评分 ${hud.stars} 星`'>
         <Star v-for='i in 5' :key='i' :size='19' :class='{ lit: i <= hud.stars }' fill='currentColor'/>
       </div>
       <button type='button' class='gta-money' title='点击查看收支账本' @click='emit("ledger")'>
-        ¥{{ String(cash + shiftIncome).padStart(5, '0') }}
+        ¥{{ String(game.cash).padStart(5, '0') }}
       </button>
-      <div class='gta-slot'>{{ week[day] }} · {{ slots[slot] }} ｜ 本班 {{ completedOrders.length }} 单</div>
+      <div class='gta-slot'>
+        {{ week[game.day] }} · {{ slots[game.slot] }} ｜ 本班 {{ completedOrders.length }} 单 · 净入 ¥{{ shift.shiftNetIncome }}
+      </div>
+      <div class='gta-license-pill' :class='{ danger: license.points <= 3, warn: license.points > 3 && license.points <= 6 }'>
+        <Camera :size='12'/>
+        <span v-if='licenseSuspendDaysLeft > 0'>驾照 0/12 分 · 禁接单剩 {{ licenseSuspendDaysLeft }} 天</span>
+        <span v-else>驾驶证 {{ license.points }}/{{ DRIVER_LICENSE_MAX_POINTS }} 分</span>
+      </div>
       <div class='gta-mini-controls'>
-        <button type='button' :title='`切换视角 (V)：${cameraLabel}`' @click='cycleCamera'>
+        <button type='button' :class='{ active: weatherMode === "rain" }' title='切换广州晴天 / 雷阵雨湿滑路面 (T)' @click='toggleWeather'>
+          <CloudRain v-if='weatherMode === "rain"' :size='15'/><Sun v-else :size='15'/>{{ weatherMode === 'rain' ? '雨天' : '晴天' }}
+        </button>
+        <button type='button' :class='{ active: showSteerPanel }' title='方向盘转向灵敏度设置' @click='showSteerPanel = !showSteerPanel'>
+          <Gauge :size='15'/>转向
+        </button>
+        <button type='button' :title='`切换视角 (${formatKeyCode(bindings.drive_camera)})：${cameraLabel}`' @click='cycleCamera'>
           <Eye :size='15'/>{{ cameraLabel }}
         </button>
-        <button type='button' :class='{ active: showHitbox }' title='3D 碰撞与车道调试 (C)' @click='showHitbox = !showHitbox'>
+        <button type='button' :class='{ active: showHitbox }' :title='`3D 碰撞与真实场景测试 (${formatKeyCode(bindings.drive_hitbox)})`' @click='showHitbox = !showHitbox'>
           <ShieldAlert :size='15'/>碰撞
         </button>
-        <button type='button' title='复位车道 (R)' aria-label='复位车道' @click='resetCar'>
+        <button type='button' :title='`复位车道 (${formatKeyCode(bindings.drive_reset)})`' aria-label='复位车道' @click='resetCar'>
           <RotateCcw :size='15'/>
         </button>
         <button type='button' title='暂停 (Esc)' aria-label='暂停' @click='emit("pause")'>
           <Pause :size='15'/>
         </button>
       </div>
+
+      <!-- 车内即时方向盘灵敏度微调浮窗（不暂停驾驶、拖动立竿见影） -->
+      <div v-if='showSteerPanel' class='gta-steer-pop'>
+        <div class='gsp-head'>
+          <strong><Gauge :size='14'/>方向盘灵敏度</strong>
+          <span>{{ Math.round(driveSettings.steerSensitivity * 100) }}%</span>
+        </div>
+        <div class='gsp-presets'>
+          <button
+            v-for='p in STEER_PRESETS'
+            :key='p.label'
+            type='button'
+            :class='{ active: Math.abs(driveSettings.steerSensitivity - p.sens) < 0.06 }'
+            @click='applyPreset(p.sens, p.ret)'
+          >
+            {{ p.label }}
+          </button>
+        </div>
+        <label class='gsp-slider'>
+          <span>灵敏度</span>
+          <input
+            type='range'
+            min='0.5'
+            max='2.0'
+            step='0.05'
+            :value='driveSettings.steerSensitivity'
+            @input='setSteerSensitivity(Number(($event.target as HTMLInputElement).value))'
+          >
+          <b>{{ driveSettings.steerSensitivity.toFixed(2) }}x</b>
+        </label>
+        <label class='gsp-slider'>
+          <span>回正快慢</span>
+          <input
+            type='range'
+            min='0.6'
+            max='1.8'
+            step='0.05'
+            :value='driveSettings.steerReturnSpeed'
+            @input='setSteerReturnSpeed(Number(($event.target as HTMLInputElement).value))'
+          >
+          <b>{{ driveSettings.steerReturnSpeed.toFixed(2) }}x</b>
+        </label>
+      </div>
     </div>
 
     <!-- 到站停稳确认按钮（接乘客上车 / 到达终点下客） -->
-    <div v-if='hud.parked && !activeEvent' class='gta-arrive-bar'>
-      <button type='button' class='gta-arrive-btn' :disabled='paused' @click='arriveAction'>
-        <CircleParking :size='22'/>{{ orderStage === 'to_pickup' ? `接 ${currentOrder?.passengerName} 上车 (Enter)` : '到达终点下客结算 (Enter)' }}
+    <div v-if='hud.parked && !activeEvent && !verifyOrder && localAnim === "none"' class='gta-arrive-bar'>
+      <button type='button' class='gta-arrive-btn' :disabled='paused || taxiPending' @click='arriveAction'>
+        <CircleParking :size='22'/>
+        {{ effectiveStage === 'to_pickup'
+          ? `已靠边停稳 · 接 ${currentOrder?.passengerName} 上车 (${confirmKeyLabel})`
+          : `已达终点泊位 · 下客结算 (${confirmKeyLabel})` }}
       </button>
     </div>
 
-    <!-- 左下角：宽幅深色 GPS 跟随雷达 + 沿路折线 + 三色细状态条 -->
+    <!-- 上下车演出提示条 -->
+    <div v-if='localAnim !== "none"' class='gta-arrive-bar'>
+      <div class='taxi-anim-pill'>
+        <UserCheck :size='18'/>
+        {{ localAnim === 'boarding'
+          ? `${currentOrder?.passengerName ?? '乘客'} 正在从路边走来上车，即将核验手机尾号…`
+          : `${currentOrder?.passengerName ?? '乘客'} 正在下车走往目的地，即将入账结算…` }}
+      </div>
+    </div>
+
+    <!-- 左下角：宽幅深色 GPS 跟随雷达 + 沿路折线 + 停靠区与乘客双标 + 三色细状态条 -->
     <div class='gta-radar-wrap'>
       <div class='gta-radar'>
         <svg :viewBox='radarViewBox'>
@@ -981,8 +1792,36 @@ onUnmounted(() => {
           </g>
           <polyline v-if='hud.routePolyline' :points='hud.routePolyline' fill='none' stroke='#c76bff' stroke-width='6.5' stroke-linejoin='round' stroke-linecap='round' opacity='.94'/>
           <circle v-for='sig in hud.signalDots' :key='sig.id' :cx='sig.x' :cy='sig.z' r='7.2' :fill='sig.color' stroke='#101218' stroke-width='1.8'/>
+          <!-- 路段测速电子眼点位 -->
+          <rect
+            v-for='cam in GZ_TRAFFIC_CAMERAS.filter(c => c.kind === "speed_line")'
+            :key='`rc-${cam.id}`'
+            :x='cam.x - 5'
+            :y='cam.z - 5'
+            width='10'
+            height='10'
+            rx='2'
+            fill='#38bdf8'
+            stroke='#09131e'
+            stroke-width='1.8'
+          />
           <circle v-for='d in hud.miniDots' :key='d.id' :cx='d.x' :cy='d.z' :r='d.r' :fill='d.color'/>
-          <circle v-if='hud.hasTarget' :cx='hud.targetX' :cy='hud.targetZ' r='14' fill='#f2b632' fill-opacity='.35' stroke='#f2b632' stroke-width='3.5'/>
+          <!-- 路边停靠泊位圈 -->
+          <circle
+            v-if='hud.hasTarget'
+            :cx='hud.targetX'
+            :cy='hud.targetZ'
+            r='14'
+            :fill='effectiveStage === "to_pickup" ? "#22e3a8" : "#f2b632"'
+            fill-opacity='.34'
+            :stroke='effectiveStage === "to_pickup" ? "#22e3a8" : "#f2b632"'
+            stroke-width='3.5'
+          />
+          <!-- 独立乘客站立位置脉冲点（与泊位清晰区分） -->
+          <g v-if='hud.hasPassengerMarker'>
+            <circle :cx='hud.passengerX' :cy='hud.passengerZ' r='11' fill='#38f2ff' fill-opacity='.32'/>
+            <circle :cx='hud.passengerX' :cy='hud.passengerZ' r='5.8' fill='#38f2ff' stroke='#091119' stroke-width='2.2'/>
+          </g>
           <g :transform='`translate(${hud.playerX} ${hud.playerZ}) rotate(${(-hud.playerYaw * 180) / Math.PI + 180})`'>
             <polygon points='0,-17 11,12 0,5 -11,12' fill='#ffffff' stroke='#101218' stroke-width='3'/>
           </g>
@@ -990,6 +1829,9 @@ onUnmounted(() => {
         <div class='gta-dist'>
           <ArrowUp :size='13' :style='{ transform: `rotate(${hud.relativeBearingDeg}deg)` }'/>
           <span>{{ distanceText }}</span>
+        </div>
+        <div v-if='activeStop' class='gta-radar-curb'>
+          <MapPin :size='11'/>{{ effectiveStage === 'to_pickup' ? '泊位' : '下客' }}：{{ activeStop.poiName }}
         </div>
       </div>
       <div class='gta-bars'>
@@ -999,9 +1841,41 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 右下角上方：速度表 + 动能回收与电量状态 + 斜体地名水印 -->
+    <!-- 右下角上方：车机转向灯/双闪交互条 + 速度表（含 Shift 深踩运动加速）+ 斜体地名水印 -->
     <div class='gta-bottom-right above-dock'>
-      <div class='gta-speed-readout'>
+      <div class='gta-light-bar' aria-label='车辆灯语控制'>
+        <button
+          type='button'
+          class='glb-btn'
+          :class='{ lit: (hud.turnSignal === "left" || hud.hazardOn) && hud.blinkOn, armed: hud.turnSignal === "left" }'
+          :title='`左转向灯 (${formatKeyCode(bindings.drive_turn_left)})：转弯打灯可获加分`'
+          @click='toggleLeftSignal'
+        >
+          <ArrowLeft :size='14'/>左灯 <kbd>{{ formatKeyCode(bindings.drive_turn_left) }}</kbd>
+        </button>
+        <button
+          type='button'
+          class='glb-btn hazard'
+          :class='{ lit: hud.hazardOn && hud.blinkOn, armed: hud.hazardOn }'
+          :title='`主动开启/关闭双闪警示灯 (${formatKeyCode(bindings.drive_hazard)})`'
+          @click='toggleHazardLight'
+        >
+          <AlertTriangle :size='14'/>双闪 <kbd>{{ formatKeyCode(bindings.drive_hazard) }}</kbd>
+        </button>
+        <button
+          type='button'
+          class='glb-btn'
+          :class='{ lit: (hud.turnSignal === "right" || hud.hazardOn) && hud.blinkOn, armed: hud.turnSignal === "right" }'
+          :title='`右转向灯 (${formatKeyCode(bindings.drive_turn_right)})：转弯打灯可获加分`'
+          @click='toggleRightSignal'
+        >
+          右灯 <kbd>{{ formatKeyCode(bindings.drive_turn_right) }}</kbd><ArrowRight :size='14'/>
+        </button>
+      </div>
+      <div class='gta-speed-readout' :class='{ boosting: hud.boosting }'>
+        <span v-if='hud.boosting' class='gta-boost-pill'>
+          <Flame :size='13'/>SPORT 深踩
+        </span>
         <span class='gta-regen-pill' :class='{ charging: hud.regenActive }'>
           <BatteryCharging :size='13'/>
           {{ Math.round(hud.batteryPct) }}% · 回收{{ REGEN_CONFIG[hud.regenLevel].short }}{{ hud.regenActive ? ' +电' : '' }}
@@ -1017,14 +1891,20 @@ onUnmounted(() => {
     <!-- 右下角共用「上 Logo 下文字」快捷菜单栏 -->
     <CornerDock :items='dockItems' @select='handleDockSelect'/>
 
-    <!-- 系统派单播报 / 6 大行驶突发事件 / 车内乘客互动 / 好评差评回执 -->
+    <!-- 系统派单播报 / 手机尾号后四位核验 / 6 大行驶突发事件 / 车内乘客互动 / 好评差评回执 -->
     <TaxiEventModal
+      ref='eventModalRef'
       :incoming-dispatch='incomingDispatch'
       :dispatch-countdown='Math.ceil(dispatchCountdown)'
+      :verify-order='verifyOrder'
+      :verify-error='verifyError'
+      :verify-busy='taxiPending'
       :active-event='activeEvent'
       :latest-review='latestReview'
       @accept-dispatch='acceptDispatch'
       @skip-dispatch='skipDispatch'
+      @submit-tail-code='handleSubmitTailCode'
+      @depart-trip='handleDepartTrip'
       @choose-option='handleEventChoice'
       @dismiss-review='latestReview = null'
     />
@@ -1035,27 +1915,32 @@ onUnmounted(() => {
       :clock-text='clockText'
       :battery-pct='hud.batteryPct'
       :regen-level='hud.regenLevel'
+      :equipped-car-id='shift.equippedCarId'
+      :has-dashcam='shift.hasDashcam'
+      :license='license'
+      :license-suspend-days-left='licenseSuspendDaysLeft'
       :active-tab='phoneTab'
       :listening='listening'
-      :order-stage='orderStage'
+      :order-stage='effectiveStage'
       :current-order='currentOrder'
       :hall-offers='hallOffers'
       :completed-orders='completedOrders'
-      :shift-income='shiftIncome'
-      :shift-penalties='shiftPenalties'
-      :violation-count='violationCount'
-      :accident-count='accidentCount'
+      :shift-income='shift.shiftNetIncome'
+      :shift-platform-fee='shift.shiftPlatformFee'
+      :shift-penalties='shift.shiftPenalties'
+      :violation-count='shift.violationCount'
+      :accident-count='shift.accidentCount'
       :comfort='hud.comfort'
       :distance-text='distanceText'
-      :busy='locked'
+      :busy='locked || taxiPending'
       @update:active-tab='t => phoneTab = t'
       @close='phoneOpen = false'
-      @toggle-listening='listening = !listening'
+      @toggle-listening='toggleListening'
       @refresh-hall='refreshHall'
       @grab-order='grabOrder'
+      @cancel-pickup='cancelPickupOrder'
       @remind-seatbelt='remindSeatbeltNow'
       @set-regen='setRegen'
-      @trigger-random-event='triggerRandomTripEvent()'
       @finish-shift='finishShift'
       @open-ledger='phoneOpen = false; emit("ledger")'
     />
@@ -1138,6 +2023,12 @@ onUnmounted(() => {
           <polyline v-if='hud.routePolyline' :points='hud.routePolyline' fill='none' stroke='#d27aff' stroke-width='13' stroke-linejoin='round' stroke-linecap='round' opacity='.92'/>
           <circle v-for='sig in hud.signalDots' :key='`ms-${sig.id}`' :cx='sig.x' :cy='sig.z' r='16' :fill='sig.color' stroke='#101218' stroke-width='4'/>
 
+          <!-- 电子监控测速龙门架标注 -->
+          <g v-for='cam in GZ_TRAFFIC_CAMERAS.filter(c => c.kind === "speed_line")' :key='`mc-${cam.id}`' :transform='`translate(${cam.x} ${cam.z})`'>
+            <rect x='-18' y='-14' width='36' height='28' rx='6' fill='#0ea5e9' stroke='#09131e' stroke-width='4'/>
+            <text y='6' fill='#ffffff' font-size='17' font-weight='800' text-anchor='middle'>{{ cam.speedLimitKmh }}</text>
+          </g>
+
           <g v-for='poi in visiblePois' :key='`mp-${poi.id}`' :transform='`translate(${poi.parkX} ${poi.parkZ})`'>
             <rect x='-15' y='-15' width='30' height='30' rx='6'
               :fill='poi.kind === "home" ? "#34e89e" : poi.kind === "charger" ? "#26c97f" : poi.kind === "shop" ? "#ff9f43" : poi.kind === "repair" ? "#4ca8ff" : poi.kind === "guard" ? "#ff5c72" : "#ffd457"'
@@ -1146,7 +2037,22 @@ onUnmounted(() => {
           </g>
 
           <circle v-for='d in hud.miniDots' :key='`md-${d.id}`' :cx='d.x' :cy='d.z' :r='d.r * 2.1' :fill='d.color' opacity='.85'/>
-          <circle v-if='hud.hasTarget' :cx='hud.targetX' :cy='hud.targetZ' r='36' fill='#ffd457' fill-opacity='.24' stroke='#ffd457' stroke-width='7'/>
+
+          <!-- 停靠泊位高亮 -->
+          <g v-if='hud.hasTarget' :transform='`translate(${hud.targetX} ${hud.targetZ})`'>
+            <circle r='40' :fill='effectiveStage === "to_pickup" ? "#22e3a8" : "#ffd457"' fill-opacity='.24' :stroke='effectiveStage === "to_pickup" ? "#22e3a8" : "#ffd457"' stroke-width='7'/>
+            <text y='64' :fill='effectiveStage === "to_pickup" ? "#6bffd4" : "#ffe68a"' font-size='24' font-weight='800' text-anchor='middle'>
+              {{ effectiveStage === 'to_pickup' ? '上车停靠区' : '下客停靠区' }}
+            </text>
+          </g>
+
+          <!-- 乘客站立位置独立高亮 -->
+          <g v-if='hud.hasPassengerMarker' :transform='`translate(${hud.passengerX} ${hud.passengerZ})`'>
+            <circle r='22' fill='#38f2ff' stroke='#09131e' stroke-width='5'/>
+            <text y='-34' fill='#7bf7ff' font-size='24' font-weight='800' text-anchor='middle'>
+              乘客：{{ currentOrder?.passengerName }}
+            </text>
+          </g>
 
           <g :transform='`translate(${hud.playerX} ${hud.playerZ}) rotate(${(-hud.playerYaw * 180) / Math.PI + 180})`'>
             <polygon points='0,-44 28,30 0,14 -28,30' fill='#54ffa8' stroke='#0e1118' stroke-width='6'/>
@@ -1154,15 +2060,14 @@ onUnmounted(() => {
         </svg>
 
         <div class='gta-map-legend'>
-          <span><i style='background:#54ffa8'/>我的 Aion Y</span>
+          <span><i style='background:#54ffa8'/>我的网约车</span>
+          <span><i style='background:#38f2ff'/>候车乘客位置</span>
+          <span><i style='background:#22e3a8'/>上车停靠泊位</span>
+          <span><i style='background:#ffd457'/>下客停靠泊位</span>
           <span><i style='background:#2b8071'/>A/B级含非机动车道</span>
           <span><i style='background:#e0b84c'/>D级仅限电动车微巷</span>
-          <span><i style='background:#ff9f43'/>商铺 / 201住处</span>
-          <span><i style='background:#26c97f'/>换电站</span>
-          <span><i style='background:#ffd457'/>交付楼栋/柜</span>
           <span><i style='background:#ff6680'/>流式车流 ({{ hud.movingCount }})</span>
-          <span><i style='background:#c7b8d6'/>路边停靠 ({{ hud.parkedCount }})</span>
-          <span class='gta-map-tip'>按 N 或 Esc 返回驾驶</span>
+          <span class='gta-map-tip'>按 {{ formatKeyCode(bindings.drive_citymap) }} 或 Esc 返回驾驶</span>
         </div>
       </div>
     </div>

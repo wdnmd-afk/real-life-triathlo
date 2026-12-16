@@ -22,6 +22,8 @@ export interface DynamicEntity {
   solid: boolean
   color: number
   hazardLights?: boolean
+  /** 导演接管的真实物理演出实体标识（非空时跳过默认巡航，由 ScenarioDirector 实时驱动） */
+  scripted?: 'rear_ender' | 'cut_offer' | 'jam_car' | 'scam_ped'
   axis?: 'x' | 'z'
   roadCoord?: number
   laneOffset?: number
@@ -49,6 +51,10 @@ export interface DynamicEntity {
   vz: number
   pauseUntil: number
   cooldownUntil: number
+  /** 早/晚高峰期广州大桥（中桥）缓行拥堵标记，引导玩家跨江博弈绕行猎德桥或海珠桥 */
+  peakBridgeCongestion?: boolean
+  /** 常驻广州大桥高峰队列车，不随玩家远离而回收到其他干道 */
+  lockToBridge?: boolean
 }
 
 interface LaneDef {
@@ -60,22 +66,30 @@ interface LaneDef {
   laneShift: number
 }
 
-// 从 3.2km × 2.4km A/B 级主干道与三座跨江桥自动派生双向机动车道（严格避开外侧非机动车道）
+// 从 3.2km × 2.4km A/B 级主干道与三座跨江桥自动派生双向机动车道中心线
+// 与 scene3d.ts 路面标线 1:1 数学对齐：
+// - A级（28m 含 2.8m 非机动车道，单向机动幅 11.2m 均分 3 车道）：车道正中为 1.87m / 5.60m（外侧 9.33m 留给临停与右转）
+// - B级（24m 含 2.6m 非机动车道，单向机动幅 9.4m 均分 2 车道）：车道正中为 2.35m / 7.05m
 const TRAFFIC_LANES: LaneDef[] = []
 for (const r of ROADS) {
   if (!r.allowCar || r.grade === 'C') continue
   const min = r.start + 45
   const max = r.end - 45
-  const inner = r.grade === 'A' ? 3.2 : 3.4
-  const outer = r.grade === 'A' ? 7.2 : 6.8
+  const motorHalf = r.width / 2 - (r.hasBikeLane ? r.bikeLaneWidth : 0)
+  const subLanes = r.grade === 'A' ? 3 : 2
+  const laneW = motorHalf / subLanes
+  const lane1 = Number((laneW * 0.5).toFixed(2)) // A: 1.87m, B: 2.35m
+  const lane2 = Number((laneW * 1.5).toFixed(2)) // A: 5.60m, B: 7.05m
   if (r.axis === 'x') {
-    TRAFFIC_LANES.push({ axis: 'x', coord: r.coord, min, max, dir: 1, laneShift: inner })
-    TRAFFIC_LANES.push({ axis: 'x', coord: r.coord, min, max, dir: 1, laneShift: outer })
-    TRAFFIC_LANES.push({ axis: 'x', coord: r.coord, min, max, dir: -1, laneShift: -inner })
-    TRAFFIC_LANES.push({ axis: 'x', coord: r.coord, min, max, dir: -1, laneShift: -outer })
+    TRAFFIC_LANES.push({ axis: 'x', coord: r.coord, min, max, dir: 1, laneShift: lane1 })
+    TRAFFIC_LANES.push({ axis: 'x', coord: r.coord, min, max, dir: 1, laneShift: lane2 })
+    TRAFFIC_LANES.push({ axis: 'x', coord: r.coord, min, max, dir: -1, laneShift: -lane1 })
+    TRAFFIC_LANES.push({ axis: 'x', coord: r.coord, min, max, dir: -1, laneShift: -lane2 })
   } else {
-    TRAFFIC_LANES.push({ axis: 'z', coord: r.coord, min, max, dir: 1, laneShift: -inner })
-    TRAFFIC_LANES.push({ axis: 'z', coord: r.coord, min, max, dir: -1, laneShift: inner })
+    TRAFFIC_LANES.push({ axis: 'z', coord: r.coord, min, max, dir: 1, laneShift: -lane1 })
+    TRAFFIC_LANES.push({ axis: 'z', coord: r.coord, min, max, dir: 1, laneShift: -lane2 })
+    TRAFFIC_LANES.push({ axis: 'z', coord: r.coord, min, max, dir: -1, laneShift: lane1 })
+    TRAFFIC_LANES.push({ axis: 'z', coord: r.coord, min, max, dir: -1, laneShift: lane2 })
   }
 }
 
@@ -88,20 +102,62 @@ interface CurbStrip {
   max: number
 }
 
-// 路边随机停靠车带（主干道贴机动车道外缘不压非机动车道，老街贴路缘 5.9m）
+// 覆盖广州八大片区的路边随机停靠车带（A级主干道贴机动车道外缘 9.2m 不压机非护栏，B级 7.4m，C级老街 5.9m）
 const CURB_STRIPS: readonly CurbStrip[] = [
+  // 珠江新城 & 天河体育西
   { axis: 'x', coord: -240, sideOffset: 9.2, yaw: Math.PI / 2, min: -460, max: -165 },
   { axis: 'x', coord: -240, sideOffset: -9.2, yaw: -Math.PI / 2, min: -460, max: -165 },
   { axis: 'x', coord: -240, sideOffset: 9.2, yaw: Math.PI / 2, min: -75, max: 215 },
   { axis: 'x', coord: -240, sideOffset: 9.2, yaw: Math.PI / 2, min: 305, max: 575 },
   { axis: 'x', coord: -240, sideOffset: -9.2, yaw: -Math.PI / 2, min: 665, max: 990 },
   { axis: 'x', coord: -620, sideOffset: 9.2, yaw: Math.PI / 2, min: -460, max: 575 },
-  { axis: 'x', coord: 120, sideOffset: -9.2, yaw: -Math.PI / 2, min: -460, max: 575 },
-  { axis: 'x', coord: 440, sideOffset: 9.2, yaw: Math.PI / 2, min: -460, max: 575 },
+  { axis: 'x', coord: -620, sideOffset: -9.2, yaw: -Math.PI / 2, min: 665, max: 1380 },
+  { axis: 'x', coord: -1020, sideOffset: 9.2, yaw: Math.PI / 2, min: -1380, max: 1380 },
+  { axis: 'x', coord: 120, sideOffset: -9.2, yaw: -Math.PI / 2, min: -1380, max: 1380 },
+  // 老西关 & 越秀骑楼老街
+  { axis: 'x', coord: -620, sideOffset: 9.2, yaw: Math.PI / 2, min: -1380, max: -545 },
+  { axis: 'x', coord: -240, sideOffset: 9.2, yaw: Math.PI / 2, min: -1380, max: -545 },
+  { axis: 'z', coord: -1440, sideOffset: 5.9, yaw: Math.PI, min: -960, max: 70 },
+  { axis: 'z', coord: -1150, sideOffset: -5.1, yaw: 0, min: -960, max: 70 },
+  { axis: 'z', coord: -500, sideOffset: 5.9, yaw: Math.PI, min: -960, max: 70 },
+  // 石牌东 & 员村城中村
   { axis: 'z', coord: 1040, sideOffset: 5.9, yaw: Math.PI, min: -960, max: -660 },
   { axis: 'z', coord: 1040, sideOffset: -5.9, yaw: 0, min: -190, max: 80 },
-  { axis: 'z', coord: -1440, sideOffset: 5.9, yaw: Math.PI, min: -960, max: -660 },
-  { axis: 'z', coord: -500, sideOffset: -5.9, yaw: 0, min: 490, max: 690 },
+  { axis: 'z', coord: 1440, sideOffset: -5.9, yaw: 0, min: -960, max: 80 },
+  // 南岸：海珠赤岗 / 客村 / 广州塔 / 琶洲西岸
+  { axis: 'x', coord: 440, sideOffset: 9.2, yaw: Math.PI / 2, min: -1380, max: 1380 },
+  { axis: 'x', coord: 1020, sideOffset: -7.4, yaw: -Math.PI / 2, min: -1380, max: 1380 },
+  { axis: 'z', coord: -1440, sideOffset: -5.9, yaw: 0, min: 490, max: 960 },
+  { axis: 'z', coord: -500, sideOffset: -5.9, yaw: 0, min: 490, max: 960 },
+  { axis: 'z', coord: 1040, sideOffset: 7.4, yaw: Math.PI, min: 490, max: 960 },
+  { axis: 'z', coord: 1440, sideOffset: -7.4, yaw: 0, min: 490, max: 960 },
+]
+
+// 覆盖全城八大片区的人行道散步行人巡游点（供初始布点与远离玩家后自动回收补位）
+const WALKER_SPOTS: readonly { x: number; z: number; axis: 'x' | 'z' }[] = [
+  { x: -240, z: -224.5, axis: 'x' },
+  { x: 120, z: -255.5, axis: 'x' },
+  { x: 460, z: -224.5, axis: 'x' },
+  { x: 840, z: -255.5, axis: 'x' },
+  { x: 1030, z: -480, axis: 'z' },
+  { x: 1030, z: -310, axis: 'z' },
+  { x: 1220, z: -604.5, axis: 'x' },
+  { x: 120, z: -604.5, axis: 'x' },
+  { x: -320, z: -635.5, axis: 'x' },
+  { x: -1150, z: -360, axis: 'z' },
+  { x: -1300, z: -224.5, axis: 'x' },
+  { x: -1000, z: -604.5, axis: 'x' },
+  { x: -680, z: -224.5, axis: 'x' },
+  { x: HAIZHU_BRIDGE_X + 180, z: 104.5, axis: 'x' },
+  { x: 840, z: 104.5, axis: 'x' },
+  { x: 240, z: 455.5, axis: 'x' },
+  { x: -500, z: 620, axis: 'z' },
+  { x: -680, z: 455.5, axis: 'x' },
+  { x: -1140, z: 455.5, axis: 'x' },
+  { x: -320, z: 1004.5, axis: 'x' },
+  { x: 840, z: 455.5, axis: 'x' },
+  { x: 1026, z: 660, axis: 'z' },
+  { x: 1240, z: 1004.5, axis: 'x' },
 ]
 
 const EBIKE_SPOTS: readonly { x: number; z: number; crossAxis: 'x' | 'z' }[] = [
@@ -111,6 +167,8 @@ const EBIKE_SPOTS: readonly { x: number; z: number; crossAxis: 'x' | 'z' }[] = [
   { x: 260, z: 440, crossAxis: 'z' },
   { x: -500, z: 440, crossAxis: 'z' },
   { x: LIEDE_BRIDGE_X, z: -430, crossAxis: 'x' },
+  { x: -1020, z: -620, crossAxis: 'z' },
+  { x: 840, z: 440, crossAxis: 'z' },
 ]
 
 const ROADWORK_SPOTS: readonly { x: number; z: number; yaw: number }[] = [
@@ -119,6 +177,8 @@ const ROADWORK_SPOTS: readonly { x: number; z: number; yaw: number }[] = [
   { x: 613.2, z: -60, yaw: 0 },
   { x: -290, z: 127.2, yaw: Math.PI / 2 },
   { x: 140, z: 447.2, yaw: Math.PI / 2 },
+  { x: -1020, z: -232.8, yaw: Math.PI / 2 },
+  { x: -680, z: 447.2, yaw: Math.PI / 2 },
 ]
 
 const PUDDLE_SPOTS: readonly { x: number; z: number; yaw: number }[] = [
@@ -158,21 +218,46 @@ function laneCoords(lane: LaneDef, pos: number) {
   return { x: lane.coord + lane.laneShift, z: pos, yaw: lane.dir === 1 ? 0 : Math.PI }
 }
 
-/** 将远离玩家的巡航车无缝回收到玩家周边 150~380m 的合法主干道上，实现 7.68km² 恒定开销流式车流 */
-function recycleTrafficNearPlayer(e: DynamicEntity, playerX: number, playerZ: number, all: readonly DynamicEntity[]) {
+/** 判断候选生成点是否落在玩家肉眼直视的前方视锥内（彻底杜绝在马路正前方凭空突然闪现车辆） */
+function isInFrontView(x: number, z: number, playerX: number, playerZ: number, playerYaw?: number): boolean {
+  if (playerYaw === undefined) return false
+  const dx = x - playerX
+  const dz = z - playerZ
+  const dist = Math.hypot(dx, dz)
+  const fx = Math.sin(playerYaw)
+  const fz = Math.cos(playerYaw)
+  const rx = Math.cos(playerYaw)
+  const rz = -Math.sin(playerYaw)
+  const fwd = dx * fx + dz * fz
+  const lat = Math.abs(dx * rx + dz * rz)
+  // 玩家车头前方 310m 内且在视野扇区里禁止刷出新车
+  return fwd > 12 && dist < 310 && lat < Math.max(70, fwd * 0.62)
+}
+
+/** 将远离玩家的巡航车无缝回收到玩家视野外（车后或 >310m 远雾外）的合法车道中心，绝不凭空闪现在马路上 */
+function recycleTrafficNearPlayer(
+  e: DynamicEntity,
+  playerX: number,
+  playerZ: number,
+  all: readonly DynamicEntity[],
+  playerYaw?: number,
+) {
   const candidates = TRAFFIC_LANES.filter(l => {
     const d = l.axis === 'x' ? Math.abs(l.coord - playerZ) : Math.abs(l.coord - playerX)
-    return d <= 360
+    return d <= 440
   })
   const pool = candidates.length ? candidates : TRAFFIC_LANES
-  for (let retry = 0; retry < 10; retry++) {
+  for (let retry = 0; retry < 20; retry++) {
     const lane = pool[Math.floor(Math.random() * pool.length)]
     const centerAlong = lane.axis === 'x' ? playerX : playerZ
-    const rawPos = centerAlong + (Math.random() > 0.5 ? 1 : -1) * (150 + Math.random() * 210)
+    const rawPos = centerAlong + (Math.random() > 0.5 ? 1 : -1) * (220 + Math.random() * 230)
     const pos = Math.max(lane.min, Math.min(lane.max, rawPos))
     const placed = laneCoords(lane, pos)
-    if (Math.hypot(placed.x - playerX, placed.z - playerZ) < 130) continue
-    if (all.some(o => o !== e && Math.hypot(o.x - placed.x, o.z - placed.z) < 20)) continue
+    const dist = Math.hypot(placed.x - playerX, placed.z - playerZ)
+    if (dist < 190 || dist > 490) continue
+    if (isInFrontView(placed.x, placed.z, playerX, playerZ, playerYaw)) continue
+    if (INTERSECTIONS.some(ix => Math.hypot(placed.x - ix.x, placed.z - ix.z) < 24)) continue
+    if (all.some(o => o !== e && Math.hypot(o.x - placed.x, o.z - placed.z) < 26)) continue
     e.axis = lane.axis
     e.roadCoord = lane.coord
     e.laneOffset = lane.laneShift
@@ -184,7 +269,81 @@ function recycleTrafficNearPlayer(e: DynamicEntity, playerX: number, playerZ: nu
     e.yaw = placed.yaw
     e.y = roadHeightAt(placed.x, placed.z)
     e.pitch = roadPitchAt(placed.x, placed.z, placed.yaw)
-    e.speed = e.baseSpeed * 0.8
+    e.speed = e.baseSpeed * 0.85
+    return
+  }
+}
+
+function isNearIntersectionOrPoi(x: number, z: number, stripAxis?: 'x' | 'z'): boolean {
+  if (POIS.some(p => Math.hypot(x - p.parkX, z - p.parkZ) < p.parkRadius + 10)) return true
+  if (INTERSECTIONS.some(ix => Math.hypot(x - ix.x, z - ix.z) < 32)) return true
+  if (stripAxis) {
+    for (const r of ROADS) {
+      if (r.axis === stripAxis) continue
+      const along = stripAxis === 'x' ? x : z
+      const cross = stripAxis === 'x' ? z : x
+      if (cross >= r.start - 18 && cross <= r.end + 18 && Math.abs(along - r.coord) < r.width / 2 + 16) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/** 将远离玩家超过 580m 的路边临停车无缝回收到玩家视野外的合法临停带，严禁在玩家前方突然闪现 */
+function recycleParkedCarNearPlayer(
+  e: DynamicEntity,
+  playerX: number,
+  playerZ: number,
+  all: readonly DynamicEntity[],
+  playerYaw?: number,
+) {
+  const nearStrips = CURB_STRIPS.filter(s => {
+    const crossDist = s.axis === 'x' ? Math.abs(s.coord - playerZ) : Math.abs(s.coord - playerX)
+    const along = s.axis === 'x' ? playerX : playerZ
+    return crossDist <= 460 && along >= s.min - 460 && along <= s.max + 460
+  })
+  if (!nearStrips.length) return
+  for (let retry = 0; retry < 16; retry++) {
+    const strip = nearStrips[Math.floor(Math.random() * nearStrips.length)]
+    const center = strip.axis === 'x' ? playerX : playerZ
+    const rawPos = center + (Math.random() > 0.5 ? 1 : -1) * (220 + Math.random() * 240)
+    const pos = Math.max(strip.min, Math.min(strip.max, rawPos))
+    const x = strip.axis === 'x' ? pos : strip.coord + strip.sideOffset
+    const z = strip.axis === 'x' ? strip.coord + strip.sideOffset : pos
+    const distP = Math.hypot(x - playerX, z - playerZ)
+    if (distP < 200 || distP > 500) continue
+    if (isInFrontView(x, z, playerX, playerZ, playerYaw)) continue
+    if (isNearIntersectionOrPoi(x, z, strip.axis)) continue
+    if (all.some(o => o !== e && Math.hypot(o.x - x, o.z - z) < 18)) continue
+    e.x = x
+    e.z = z
+    e.y = roadHeightAt(x, z)
+    e.yaw = strip.yaw + (Math.random() - 0.5) * 0.04
+    e.pitch = 0
+    return
+  }
+}
+
+/** 将远离玩家超过 540m 的非路口人行道行人回收到玩家周边 150~430m 的人行道巡游点 */
+function recycleWalkerNearPlayer(e: DynamicEntity, playerX: number, playerZ: number, all: readonly DynamicEntity[]) {
+  const candidates = WALKER_SPOTS.filter(w => {
+    const d = Math.hypot(w.x - playerX, w.z - playerZ)
+    return d >= 155 && d <= 440
+  })
+  if (!candidates.length) return
+  for (let retry = 0; retry < 6; retry++) {
+    const spot = candidates[Math.floor(Math.random() * candidates.length)]
+    if (all.some(o => o !== e && Math.hypot(o.x - spot.x, o.z - spot.z) < 14)) continue
+    const dir: 1 | -1 = Math.random() > 0.5 ? 1 : -1
+    e.baseX = spot.x
+    e.baseZ = spot.z
+    e.crossAxis = spot.axis
+    e.dir = dir
+    e.x = spot.x
+    e.z = spot.z
+    e.y = roadHeightAt(spot.x, spot.z)
+    e.yaw = spot.axis === 'x' ? (dir === 1 ? Math.PI / 2 : -Math.PI / 2) : (dir === 1 ? 0 : Math.PI)
     return
   }
 }
@@ -260,18 +419,66 @@ export function generateGuangzhouScenarios(
       vz: Math.cos(placed.yaw) * baseSpeed,
       pauseUntil: 0,
       cooldownUntil: 0,
+      peakBridgeCongestion: slot === 0 || slot === 2,
     })
+  }
+
+  // 1.5 早班（slot=0）与晚班（slot=2）中桥广州大桥高峰缓行车队（创造“堵中桥绕东/西桥”跨江博弈）
+  if (slot === 0 || slot === 2) {
+    const bridgeSpecs: readonly { z: number; dir: 1 | -1; laneShift: number; visual: 'sedan' | 'suv' | 'truck' }[] = [
+      { z: 168, dir: 1, laneShift: -3.4, visual: 'sedan' },
+      { z: 252, dir: 1, laneShift: -3.4, visual: 'suv' },
+      { z: 332, dir: -1, laneShift: 3.4, visual: 'sedan' },
+      { z: 224, dir: -1, laneShift: 3.4, visual: 'truck' },
+    ]
+    for (const sp of bridgeSpecs) {
+      const bx = GUANGZHOU_BRIDGE_X + sp.laneShift
+      if (!isSafeFromAll(bx, sp.z, avoid, list, 16)) continue
+      const dim = BODY_DIMENSIONS[sp.visual]
+      const yaw = sp.dir === 1 ? 0 : Math.PI
+      const spd = 4.3 + Math.random() * 1.1
+      list.push({
+        id: `car-jam-${seq++}`,
+        category: 'traffic',
+        visual: sp.visual,
+        label: sp.visual === 'truck' ? '广州大桥缓行货车' : '广州大桥高峰车流',
+        solid: true,
+        color: CAR_PALETTE[Math.floor(Math.random() * CAR_PALETTE.length)],
+        axis: 'z',
+        roadCoord: GUANGZHOU_BRIDGE_X,
+        laneOffset: sp.laneShift,
+        dir: sp.dir,
+        minPos: -60,
+        maxPos: 580,
+        baseSpeed: spd,
+        speed: spd,
+        x: bx,
+        y: roadHeightAt(bx, sp.z),
+        z: sp.z,
+        yaw,
+        pitch: roadPitchAt(bx, sp.z, yaw),
+        halfLength: dim.halfLength,
+        halfWidth: dim.halfWidth,
+        height: dim.height,
+        vx: 0,
+        vz: sp.dir * spd,
+        pauseUntil: 0,
+        cooldownUntil: 0,
+        peakBridgeCongestion: true,
+        lockToBridge: true,
+      })
+    }
   }
 
   // 2. 路边随机停靠车辆（22 辆，严禁堵住任何 POI 门前或压进非机动车道）
   const parkedKinds: readonly ('coupe' | 'sedan' | 'suv')[] = ['sedan', 'suv', 'coupe']
   const strips = shuffle(CURB_STRIPS)
-  for (let attempt = 0; attempt < 64 && list.filter(e => e.category === 'parked_car').length < 22; attempt++) {
+  for (let attempt = 0; attempt < 96 && list.filter(e => e.category === 'parked_car').length < 22; attempt++) {
     const strip = strips[attempt % strips.length]
     const pos = strip.min + Math.random() * (strip.max - strip.min)
     const x = strip.axis === 'x' ? pos : strip.coord + strip.sideOffset
     const z = strip.axis === 'x' ? strip.coord + strip.sideOffset : pos
-    if (!isSafeFromAll(x, z, fullAvoid, list, 14)) continue
+    if (isNearIntersectionOrPoi(x, z, strip.axis) || !isSafeFromAll(x, z, fullAvoid, list, 14)) continue
     const visual = parkedKinds[Math.floor(Math.random() * parkedKinds.length)]
     const dim = BODY_DIMENSIONS[visual]
     const hazardLights = Math.random() < 0.35
@@ -433,19 +640,7 @@ export function generateGuangzhouScenarios(
     })
   }
 
-  const walkers: readonly { x: number; z: number; axis: 'x' | 'z' }[] = [
-    { x: -240, z: -224.5, axis: 'x' },
-    { x: 120, z: -255.5, axis: 'x' },
-    { x: 460, z: -224.5, axis: 'x' },
-    { x: 840, z: -255.5, axis: 'x' },
-    { x: 1030, z: -480, axis: 'z' },
-    { x: 1030, z: -310, axis: 'z' },
-    { x: -1150, z: -360, axis: 'z' },
-    { x: 240, z: 455.5, axis: 'x' },
-    { x: -500, z: 620, axis: 'z' },
-    { x: HAIZHU_BRIDGE_X + 180, z: 104.5, axis: 'x' },
-  ]
-  for (const w of walkers) {
+  for (const w of shuffle(WALKER_SPOTS).slice(0, 14)) {
     if (!isSafeFromAll(w.x, w.z, avoid, list, 6)) continue
     const dir: 1 | -1 = Math.random() > 0.5 ? 1 : -1
     list.push({
@@ -507,13 +702,15 @@ export function stepDynamicEntities(
   dt: number,
   elapsed: number,
   reduced: boolean,
+  playerYaw?: number,
 ) {
   const pace = reduced ? 0.65 : 1
   for (const e of entities) {
+    if (e.scripted) continue
     if (e.category === 'traffic' && e.axis && e.roadCoord !== undefined && e.dir && e.minPos !== undefined && e.maxPos !== undefined && e.laneOffset !== undefined) {
-      // 超出玩家半径 460m 的社会车自动回收并重投至玩家周边视野外合法主干道
-      if (Math.hypot(e.x - playerX, e.z - playerZ) > 460) {
-        recycleTrafficNearPlayer(e, playerX, playerZ, entities)
+      // 超出玩家半径 520m 的社会车自动回收并重投至玩家视野外合法车道中心（广州大桥高峰队列车除外）
+      if (!e.lockToBridge && Math.hypot(e.x - playerX, e.z - playerZ) > 520) {
+        recycleTrafficNearPlayer(e, playerX, playerZ, entities, playerYaw)
         continue
       }
       if (elapsed < e.pauseUntil) {
@@ -564,7 +761,13 @@ export function stepDynamicEntities(
         }
       }
 
-      const targetSpeed = blocked ? 0 : e.baseSpeed * pace
+      const onPeakGzBridge =
+        Boolean(e.peakBridgeCongestion) &&
+        Math.abs(e.x - GUANGZHOU_BRIDGE_X) <= 16 &&
+        e.z >= 95 &&
+        e.z <= 465
+      const cruiseCap = onPeakGzBridge ? Math.min(e.baseSpeed, 4.8) : e.baseSpeed
+      const targetSpeed = blocked ? 0 : cruiseCap * pace
       e.speed += (targetSpeed - e.speed) * Math.min(1, dt * 4.8)
 
       const step = e.speed * dt
@@ -639,7 +842,18 @@ export function stepDynamicEntities(
       continue
     }
 
+    if (e.category === 'parked_car') {
+      if (Math.hypot(e.x - playerX, e.z - playerZ) > 580) {
+        recycleParkedCarNearPlayer(e, playerX, playerZ, entities, playerYaw)
+      }
+      continue
+    }
+
     if (e.category === 'pedestrian' && e.baseX !== undefined && e.baseZ !== undefined && e.crossAxis && e.crossSpan !== undefined && e.dir) {
+      if (!e.intersectionId && Math.hypot(e.x - playerX, e.z - playerZ) > 540) {
+        recycleWalkerNearPlayer(e, playerX, playerZ, entities)
+        continue
+      }
       if (elapsed < e.pauseUntil) {
         e.speed = 0
         e.vx = 0

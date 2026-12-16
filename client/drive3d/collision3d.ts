@@ -52,6 +52,8 @@ export interface AccidentRecord {
   road: string
   category: ColliderCategory
   label: string
+  /** 关联的障碍/动态实体 ID（便于区分导演生成的追尾车、恶意别车或普通社会车辆） */
+  entityId?: string
   zone: ImpactZone
   impactSpeed: number
   severity: AccidentSeverity

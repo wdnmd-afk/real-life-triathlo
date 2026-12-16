@@ -1,8 +1,86 @@
 /**
- * 广州 3D 网约车业务核心：共享接单逻辑（自主抢单 + 系统派单）、动能回收档位、
- * 6 大行驶突发路况 + 4 类车内乘客互动、以及完单好评/差评生成（零 DOM / Three.js 依赖）。
+ * 广州 3D 网约车业务核心：前后端共享契约、车型收益配置、乘客与停靠泊位几何计算、
+ * 自主抢单/系统派单、尾号后四位核验、6 大突发路况 + 4 类乘客互动与评价引擎（零 DOM / Three.js 依赖）。
  */
-import { findRoadRoute, GZ_POIS, poiById } from './gzMap'
+import { findRoadRoute, GZ_INTERSECTIONS, GZ_POIS, GZ_ROADS, poiById } from './gzMap'
+
+export type CameraViolationKind = 'red_light' | 'speeding' | 'solid_line'
+
+export const DRIVER_LICENSE_MAX_POINTS = 12
+/** 驾驶证 12 分扣光后禁止网约车接单天数（7 个游戏日 = 一周） */
+export const DRIVER_LICENSE_SUSPEND_DAYS = 7
+
+/** 广州电子监控抓拍扣分与试配罚款标准（由服务端权威结算） */
+export const CAMERA_PENALTIES: Record<CameraViolationKind, { label: string; points: number; fine: number }> = {
+  red_light: { label: '闯红灯', points: 6, fine: 50 },
+  speeding: { label: '超速行驶', points: 3, fine: 30 },
+  solid_line: { label: '压实线 / 越禁止标线', points: 1, fine: 20 },
+}
+
+export interface DriverLicenseViolation {
+  id: string
+  day: number
+  slot: number
+  kind: CameraViolationKind
+  roadName: string
+  detail: string
+  points: number
+  fine: number
+}
+
+export interface DriverLicenseState {
+  points: number
+  /** 当 game.day < suspendedUntilDay 时，驾驶证处于满分停运期，禁止出车与接单 */
+  suspendedUntilDay: number | null
+  records: DriverLicenseViolation[]
+}
+
+export interface TrafficCameraPoint {
+  id: string
+  kind: 'intersection' | 'speed_line'
+  name: string
+  roadName: string
+  axis: 'x' | 'z' | 'both'
+  x: number
+  z: number
+  /** 测速限速（km/h）；路口电子眼主要抓拍闯红灯与导向实线 */
+  speedLimitKmh: number
+  intersectionId?: string
+}
+
+/**
+ * 覆盖广州 3.2km 主干道与三座跨江桥的电子监控点位（基于共享路网坐标派生，零侵入 shared/map）：
+ * 1) 路口电子眼：抓拍闯红灯（-6 分）+ 路口实线变道/压双黄线（-1 分）
+ * 2) 路段测速与标线电子眼：抓拍超速（-3 分）+ 压双黄实线（-1 分）
+ */
+export const GZ_TRAFFIC_CAMERAS: readonly TrafficCameraPoint[] = [
+  // 核心路口闯红灯 + 压实线电子眼
+  ...GZ_INTERSECTIONS.map(inter => ({
+    id: `cam-inter-${inter.id}`,
+    kind: 'intersection' as const,
+    name: `${inter.name}电子眼`,
+    roadName: inter.name,
+    axis: 'both' as const,
+    x: inter.x,
+    z: inter.z,
+    speedLimitKmh: 60,
+    intersectionId: inter.id,
+  })),
+  // 路段测速 + 实线监控龙门架（均匀覆盖主干道与跨江桥，看得见、有播报）
+  { id: 'cam-spd-huacheng-w', kind: 'speed_line', name: '花城大道西测速监控', roadName: '花城大道', axis: 'x', x: -320, z: -240, speedLimitKmh: 60 },
+  { id: 'cam-spd-huacheng-m', kind: 'speed_line', name: '花城大道珠城测速监控', roadName: '花城大道', axis: 'x', x: 260, z: -240, speedLimitKmh: 60 },
+  { id: 'cam-spd-huacheng-e', kind: 'speed_line', name: '花城大道石牌测速监控', roadName: '花城大道', axis: 'x', x: 840, z: -240, speedLimitKmh: 60 },
+  { id: 'cam-spd-tianhe-m', kind: 'speed_line', name: '天河路体育西测速监控', roadName: '天河路', axis: 'x', x: 180, z: -620, speedLimitKmh: 60 },
+  { id: 'cam-spd-tianhe-w', kind: 'speed_line', name: '天河路越秀测速监控', roadName: '天河路', axis: 'x', x: -640, z: -620, speedLimitKmh: 60 },
+  { id: 'cam-spd-huangpu-m', kind: 'speed_line', name: '黄埔大道快速测速监控', roadName: '黄埔大道', axis: 'x', x: 220, z: -1020, speedLimitKmh: 70 },
+  { id: 'cam-spd-linjiang-m', kind: 'speed_line', name: '临江大道江畔测速监控', roadName: '临江大道', axis: 'x', x: 260, z: 120, speedLimitKmh: 65 },
+  { id: 'cam-spd-linjiang-e', kind: 'speed_line', name: '临江大道猎德测速监控', roadName: '临江大道', axis: 'x', x: 860, z: 120, speedLimitKmh: 65 },
+  { id: 'cam-spd-yuejiang-m', kind: 'speed_line', name: '阅江西路广州塔测速监控', roadName: '阅江西路', axis: 'x', x: 260, z: 440, speedLimitKmh: 60 },
+  { id: 'cam-spd-xingang-m', kind: 'speed_line', name: '新港中路客村测速监控', roadName: '新港中路', axis: 'x', x: -260, z: 1020, speedLimitKmh: 60 },
+  { id: 'cam-spd-liede-br', kind: 'speed_line', name: '猎德大桥桥面测速与实线监控', roadName: '猎德大桥', axis: 'z', x: 620, z: 280, speedLimitKmh: 60 },
+  { id: 'cam-spd-gz-br', kind: 'speed_line', name: '广州大桥桥面测速与实线监控', roadName: '广州大桥', axis: 'z', x: -120, z: 280, speedLimitKmh: 60 },
+  { id: 'cam-spd-haizhu-br', kind: 'speed_line', name: '海珠桥桥面测速监控', roadName: '海珠桥', axis: 'z', x: -860, z: 280, speedLimitKmh: 50 },
+]
 
 export type RegenLevel = 'off' | 'low' | 'medium' | 'high'
 
@@ -25,8 +103,104 @@ export const REGEN_CONFIG: Record<RegenLevel, {
 
 export const REGEN_ORDER: readonly RegenLevel[] = ['off', 'low', 'medium', 'high']
 
+/** 商店小汽车档位在网约车模式下的试配收益与抽成参数（由服务端权威结算） */
+export interface TaxiVehicleSpec {
+  id: string
+  /** 对应 client/public/models/manifest.json 中的玩家 3D 车模资产 ID */
+  assetId: string
+  name: string
+  tierLabel: string
+  fareMultiplier: number
+  platformFeeRate: number
+  fiveStarBonus: number
+}
+
+export const TAXI_VEHICLE_SPECS: Record<string, TaxiVehicleSpec> = {
+  'car.aion_y': {
+    id: 'car.aion_y',
+    assetId: 'gz-car-aion-y',
+    name: '广汽埃安 Aion Y（平台车）',
+    tierLabel: '快车 · 平台抽成 15%',
+    fareMultiplier: 1.0,
+    platformFeeRate: 0.15,
+    fiveStarBonus: 4,
+  },
+  'car.econ': {
+    id: 'car.econ',
+    assetId: 'gz-car-econ',
+    name: '自有经济型纯电轿车',
+    tierLabel: '自有快车 · 免平台车租抽成',
+    fareMultiplier: 1.04,
+    platformFeeRate: 0,
+    fiveStarBonus: 6,
+  },
+  'car.comfort': {
+    id: 'car.comfort',
+    assetId: 'gz-car-comfort',
+    name: '自有舒适型商务纯电专车',
+    tierLabel: '舒适专车 · 运价 +22% + 专车好评奖',
+    fareMultiplier: 1.22,
+    platformFeeRate: 0,
+    fiveStarBonus: 10,
+  },
+  'car.gt': {
+    id: 'car.gt',
+    assetId: 'gz-car-gt',
+    name: '珠城高配新能源轿跑 GT',
+    tierLabel: '豪华专车 · 运价 +32% + 尊享好评奖',
+    fareMultiplier: 1.32,
+    platformFeeRate: 0,
+    fiveStarBonus: 14,
+  },
+}
+
+export function taxiVehicleSpec(carId?: string): TaxiVehicleSpec {
+  return (carId && TAXI_VEHICLE_SPECS[carId]) || TAXI_VEHICLE_SPECS['car.aion_y']
+}
+
 export type TaxiOrderChannel = 'hall' | 'dispatch'
-export type TaxiOrderStage = 'idle' | 'to_pickup' | 'to_dropoff'
+
+/**
+ * 网约车单次完整行程状态：
+ * idle(听单/抢单) -> to_pickup(前往上车点) -> boarding(乘客走向车门上车)
+ * -> verify_tail(输入手机尾号后四位核验 + 提醒安全带) -> to_dropoff(载客送往终点)
+ * -> alighting(到达停靠下客与结算) -> idle
+ */
+export type TaxiOrderStage =
+  | 'idle'
+  | 'to_pickup'
+  | 'boarding'
+  | 'verify_tail'
+  | 'to_dropoff'
+  | 'alighting'
+
+export interface TaxiStopGeometry {
+  poiId: string
+  poiName: string
+  /** 路边网约车合法停靠泊位中心（机动车道最右侧，绝不穿墙） */
+  parkX: number
+  parkZ: number
+  /** 泊位平行于道路顺行方向的朝向角（弧度） */
+  stopYaw: number
+  /** 停靠判定允许半径（米） */
+  parkRadius: number
+  /** 乘客站在路边人行道外缘的候车 / 下车落脚坐标 */
+  passengerX: number
+  passengerZ: number
+  /** 乘客面向马路停靠区的朝向（弧度） */
+  passengerYaw: number
+  /** 清晰的靠边停靠位置文案提示 */
+  curbHint: string
+}
+
+export interface TaxiPassengerLook {
+  /** 对应 client/public/models/manifest.json 中的角色精模资产 ID（入库后自动热替换简模） */
+  assetId?: string
+  coatColor: number
+  pantsColor: number
+  bagColor: number
+  feature: string
+}
 
 export interface TaxiReview {
   rating: 1 | 2 | 3 | 4 | 5
@@ -40,7 +214,16 @@ export interface TaxiRideOrder {
   channel: TaxiOrderChannel
   passengerName: string
   passengerTag: string
+  /** 脱敏展示手机号，例如 138****8421 */
+  phoneMasked: string
+  /** 乘客手机尾号后四位（上车后由乘客报出，司机输入核验） */
   tailCode: string
+  /** 是否已完成手机尾号后四位核验 */
+  tailVerified: boolean
+  /** 输错尾号次数（防乱按，提示核对） */
+  tailWrongAttempts: number
+  /** 候车乘客外貌配色与显著特征，便于路边认人 */
+  passengerLook: TaxiPassengerLook
   pickupPoiId: string
   pickupName: string
   dropoffPoiId: string
@@ -48,7 +231,11 @@ export interface TaxiRideOrder {
   pickupDistanceM: number
   tripDistanceM: number
   baseFare: number
+  /** 平台车租抽成（自有车为 0） */
+  platformFee: number
+  /** 五星服务奖与途中额外打赏 */
   tip: number
+  /** 事故赔付或违规扣款（负数）或对方全责赔偿（正数） */
   compensation: number
   seatbeltReminded: boolean
   acAdjusted: boolean
@@ -56,7 +243,41 @@ export interface TaxiRideOrder {
   violationsInTrip: number
   accidentsInTrip: number
   note: string
+  /** 乘客下车点说明 */
+  dropoffHint: string
+  /** 乘客已处理过的途中事件记录（防止重复结算） */
+  resolvedEvents: string[]
   review?: TaxiReview
+}
+
+/** 持久化在服务端 SQLite 的网约车本班权威状态 */
+export interface TaxiShiftState {
+  shiftId: string
+  day: number
+  slot: number
+  equippedCarId: string
+  hasDashcam: boolean
+  listening: boolean
+  stage: Exclude<TaxiOrderStage, 'boarding' | 'alighting'>
+  carX: number
+  carZ: number
+  carYaw: number
+  batteryPct: number
+  regenLevel: RegenLevel
+  currentOrder: TaxiRideOrder | null
+  pendingDispatch: TaxiRideOrder | null
+  hallOffers: TaxiRideOrder[]
+  completedOrders: TaxiRideOrder[]
+  shiftGrossFares: number
+  shiftPlatformFee: number
+  shiftTips: number
+  shiftPenalties: number
+  shiftNetIncome: number
+  violationCount: number
+  accidentCount: number
+  lastNotice: string
+  seq: number
+  processedOpIds: string[]
 }
 
 export type TaxiEventKind =
@@ -96,61 +317,227 @@ export interface TaxiEventPrompt {
   options: readonly TaxiEventOption[]
 }
 
-const PASSENGER_PROFILES = [
-  { name: '方姨', tag: '拎热豆浆 · 怕颠簸', note: '师傅慢点开，手里的豆浆可别洒啦。' },
-  { name: '陈先生', tag: '赶高铁 · 时间紧', note: '麻烦师傅按交规尽量快点，我要赶车。' },
-  { name: '林小姐', tag: '商务通勤 · 爱安静', note: '车里空调挺舒服，麻烦开稳一点。' },
-  { name: '王伯', tag: '医院复诊 · 行动慢', note: '年纪大了上下车慢，劳烦师傅等一下。' },
-  { name: '阿强', tag: '老广街坊 · 健谈', note: '靓仔，行猎德桥定广州桥快啲呀？' },
-  { name: '苏女士', tag: '带娃出行 · 重安全', note: '带小朋友坐后排，一定开稳守交规哦。' },
+/** 前端向 POST /api/taxi 提交的结构化动作 */
+export type TaxiAction =
+  | { type: 'toggle_listening'; listening: boolean; x?: number; z?: number; yaw?: number }
+  | { type: 'refresh_hall'; x: number; z: number }
+  | { type: 'request_dispatch'; x: number; z: number }
+  | { type: 'accept_dispatch'; x: number; z: number; yaw: number }
+  | { type: 'skip_dispatch' }
+  | { type: 'grab_order'; orderId: string; x: number; z: number; yaw: number }
+  | { type: 'cancel_pickup' }
+  | { type: 'arrive_pickup'; orderId: string; x: number; z: number; yaw: number }
+  | { type: 'verify_tail'; orderId: string; code: string }
+  | { type: 'depart_trip'; orderId: string; remindSeatbelt: boolean }
+  | { type: 'remind_seatbelt'; orderId: string }
+  | { type: 'record_incident'; kind: 'violation' | 'accident'; label: string }
+  | { type: 'camera_ticket'; kind: CameraViolationKind; cameraId: string; roadName: string; detail: string }
+  | { type: 'quick_interact'; kind: 'cut_off_dodged' | 'ac_yes' | 'rush_safe' | 'turn_signal_bonus' | 'hazard_park_bonus'; roadName: string }
+  | { type: 'resolve_event'; eventKind: TaxiEventKind; optionId: string; roadName: string }
+  | { type: 'complete_dropoff'; orderId: string; comfort: number; x: number; z: number; yaw: number; batteryPct: number; regenLevel: RegenLevel }
+  | { type: 'sync_vehicle'; x: number; z: number; yaw: number; batteryPct: number; regenLevel: RegenLevel }
+  | { type: 'finish_shift'; comfort: number }
+
+export interface TaxiRequestBody {
+  version: number
+  opId: string
+  action: TaxiAction
+}
+
+export const PASSENGER_PROFILES = [
+  {
+    name: '方姨',
+    tag: '拎热豆浆 · 怕颠簸',
+    phonePrefix: '138',
+    note: '师傅慢点开，手里的豆浆可别洒啦。',
+    look: { assetId: 'gz-pax-aunt-fang', coatColor: 0xe67e51, pantsColor: 0x2d3848, bagColor: 0xf4d35e, feature: '穿暖橘色外套、拎着黄色早餐袋' },
+  },
+  {
+    name: '陈先生',
+    tag: '赶高铁 · 时间紧',
+    phonePrefix: '139',
+    note: '麻烦师傅按交规尽量快点，我要赶车。',
+    look: { assetId: 'gz-pax-office-chen', coatColor: 0x3b6ea5, pantsColor: 0x1f2530, bagColor: 0x2a2f3a, feature: '穿深蓝衬衫、背着黑色双肩包' },
+  },
+  {
+    name: '林小姐',
+    tag: '商务通勤 · 爱安静',
+    phonePrefix: '150',
+    note: '车里空调挺舒服，麻烦开稳一点。',
+    look: { assetId: 'gz-pax-lady-lin', coatColor: 0xd94f8a, pantsColor: 0x2b2d3c, bagColor: 0xf1e6d8, feature: '穿玫红风衣、挎着米白托特包' },
+  },
+  {
+    name: '王伯',
+    tag: '医院复诊 · 行动慢',
+    phonePrefix: '135',
+    note: '年纪大了上下车慢，劳烦师傅等一下。',
+    look: { assetId: 'gz-pax-uncle-wang', coatColor: 0x5d8b75, pantsColor: 0x343a40, bagColor: 0x7c5c3e, feature: '穿青灰夹克、拎着帆布手提袋' },
+  },
+  {
+    name: '阿强',
+    tag: '老广街坊 · 健谈',
+    phonePrefix: '186',
+    note: '靓仔，行猎德桥定广州桥快啲呀？',
+    look: { assetId: 'gz-pax-youth-qiang', coatColor: 0xf0b429, pantsColor: 0x233042, bagColor: 0x1e6091, feature: '穿明黄色卫衣、站在路边挥手' },
+  },
+  {
+    name: '苏女士',
+    tag: '带娃出行 · 重安全',
+    phonePrefix: '137',
+    note: '带小朋友坐后排，一定开稳守交规哦。',
+    look: { assetId: 'gz-pax-mom-su', coatColor: 0x7c5cbf, pantsColor: 0x283244, bagColor: 0xffb7c5, feature: '穿浅紫开衫、提着粉色妈咪包' },
+  },
 ] as const
 
-const CAR_ACCESSIBLE_POIS = GZ_POIS.filter(p => p.roadId !== 'shipai_alley' && p.roadId !== 'xiguan_alley' && p.roadId !== 'kecun_alley')
+/** 根据乘客姓名或外观对象推断其 3D 精模资产 ID（兼容旧档未保存 assetId 的订单） */
+export function resolvePassengerAssetId(passengerName?: string, look?: TaxiPassengerLook | null): string | null {
+  if (look?.assetId) return look.assetId
+  if (!passengerName) return null
+  const found = PASSENGER_PROFILES.find(p => p.name === passengerName)
+  return found?.look.assetId ?? null
+}
 
-/** 基于广州 3.2km 真实路网生成一批网约车候选单（自主抢单大厅与系统随机派单共用） */
+export const CAR_ACCESSIBLE_POIS = GZ_POIS.filter(
+  p => p.roadId !== 'shipai_alley' && p.roadId !== 'xiguan_alley' && p.roadId !== 'kecun_alley',
+)
+
+/**
+ * 依据 POI 建筑前沿锚点、路边停靠点与道路轴线，精确计算：
+ * 1) 路边网约车停靠泊位中心与顺行朝向
+ * 2) 乘客站在人行道外缘的候车位置与面向马路的朝向
+ * 保证「乘客在人行道招手，泊位在机动车道最右侧靠边」，清晰分离不重叠不穿墙。
+ */
+export function resolveTaxiStopGeometry(poiId: string): TaxiStopGeometry {
+  const poi = poiById(poiId)
+  const road = GZ_ROADS.find(r => r.id === poi.roadId)
+
+  const dx = poi.parkX - poi.anchorX
+  const dz = poi.parkZ - poi.anchorZ
+  const dist = Math.hypot(dx, dz) || 1
+  const nx = dx / dist
+  const nz = dz / dist
+
+  // 乘客站在建筑门前向路沿前移约 2.0m 的人行道外缘，面向马路停靠泊位
+  const curbStep = Math.min(2.2, dist * 0.32)
+  const passengerX = Number((poi.anchorX + nx * curbStep).toFixed(2))
+  const passengerZ = Number((poi.anchorZ + nz * curbStep).toFixed(2))
+  const passengerYaw = Math.atan2(nx, nz)
+
+  let stopYaw = 0
+  let sideLabel = '路边'
+  if (road) {
+    if (road.axis === 'x') {
+      if (poi.parkZ >= road.coord) {
+        stopYaw = Math.PI / 2 // 道路南侧靠右顺行向东 (+X)
+        sideLabel = `${road.name}南侧`
+      } else {
+        stopYaw = -Math.PI / 2 // 道路北侧靠右顺行向西 (-X)
+        sideLabel = `${road.name}北侧`
+      }
+    } else {
+      if (poi.parkX <= road.coord) {
+        stopYaw = 0 // 道路西侧靠右顺行向南 (+Z)
+        sideLabel = `${road.name}西侧`
+      } else {
+        stopYaw = Math.PI // 道路东侧靠右顺行向北 (-Z)
+        sideLabel = `${road.name}东侧`
+      }
+    }
+  }
+
+  return {
+    poiId: poi.id,
+    poiName: poi.name,
+    parkX: poi.parkX,
+    parkZ: poi.parkZ,
+    stopYaw,
+    parkRadius: Math.max(10.5, poi.parkRadius + 1.5),
+    passengerX,
+    passengerZ,
+    passengerYaw,
+    curbHint: `${sideLabel} · ${poi.name}门口靠边泊位`,
+  }
+}
+
+/** 确定性伪随机，保证前后端生成一致且可复现 */
+function seededFraction(seed: number): number {
+  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453
+  return x - Math.floor(x)
+}
+
+/** 基于广州 3.2km 真实路网生成一批网约车候选单（前后端共用） */
 export function generateTaxiOffers(
   carX: number,
   carZ: number,
   count: number,
   channel: TaxiOrderChannel,
   seqStart: number,
+  options?: { carId?: string; seedBase?: number },
 ): TaxiRideOrder[] {
   const result: TaxiRideOrder[] = []
+  const spec = taxiVehicleSpec(options?.carId)
+  const seedBase = options?.seedBase ?? Math.floor(Date.now() / 1000)
   let seq = seqStart
+
+  // 优先按距离轻度排序，让系统派单与大厅前几单包含附近顺路单（350m ~ 1,100m）也有跨江高价长单
+  const byDist = [...CAR_ACCESSIBLE_POIS].sort(
+    (a, b) => Math.hypot(a.parkX - carX, a.parkZ - carZ) - Math.hypot(b.parkX - carX, b.parkZ - carZ),
+  )
+
+  const usedPairs = new Set<string>()
+
   for (let i = 0; i < count; i++) {
-    let pickup = CAR_ACCESSIBLE_POIS[Math.floor(Math.random() * CAR_ACCESSIBLE_POIS.length)]
-    let dropoff = CAR_ACCESSIBLE_POIS[Math.floor(Math.random() * CAR_ACCESSIBLE_POIS.length)]
-    // 确保起止点拉开有意思的真实车程（650m ~ 2,900m）
-    for (let retry = 0; retry < 14; retry++) {
-      if (pickup.id !== dropoff.id) {
+    const s0 = seedBase + seq * 97 + i * 31
+    // 第一单或系统派单倾向选离当前车辆较近的乘客，避免每次空驶 2km 才接到人
+    const pickupPool = (channel === 'dispatch' || i === 0)
+      ? byDist.slice(1, Math.min(10, byDist.length))
+      : CAR_ACCESSIBLE_POIS
+
+    let pickup = pickupPool[Math.floor(seededFraction(s0 + 1) * pickupPool.length)] ?? CAR_ACCESSIBLE_POIS[0]
+    let dropoff = CAR_ACCESSIBLE_POIS[Math.floor(seededFraction(s0 + 2) * CAR_ACCESSIBLE_POIS.length)] ?? CAR_ACCESSIBLE_POIS[1]
+
+    for (let retry = 0; retry < 16; retry++) {
+      const pairKey = `${pickup.id}->${dropoff.id}`
+      if (pickup.id !== dropoff.id && !usedPairs.has(pairKey)) {
         const direct = Math.hypot(dropoff.parkX - pickup.parkX, dropoff.parkZ - pickup.parkZ)
-        if (direct >= 520 && direct <= 2400) break
+        if (direct >= 480 && direct <= 2500) break
       }
-      pickup = CAR_ACCESSIBLE_POIS[Math.floor(Math.random() * CAR_ACCESSIBLE_POIS.length)]
-      dropoff = CAR_ACCESSIBLE_POIS[Math.floor(Math.random() * CAR_ACCESSIBLE_POIS.length)]
+      pickup = pickupPool[Math.floor(seededFraction(s0 + 11 + retry * 7) * pickupPool.length)] ?? CAR_ACCESSIBLE_POIS[0]
+      dropoff = CAR_ACCESSIBLE_POIS[Math.floor(seededFraction(s0 + 29 + retry * 13) * CAR_ACCESSIBLE_POIS.length)] ?? CAR_ACCESSIBLE_POIS[1]
     }
     if (pickup.id === dropoff.id) continue
+    usedPairs.add(`${pickup.id}->${dropoff.id}`)
 
     const toPickup = findRoadRoute(carX, carZ, pickup.parkX, pickup.parkZ, 'car')
     const trip = findRoadRoute(pickup.parkX, pickup.parkZ, dropoff.parkX, dropoff.parkZ, 'car')
-    const profile = PASSENGER_PROFILES[(seq + Math.floor(Math.random() * PASSENGER_PROFILES.length)) % PASSENGER_PROFILES.length]
-    const tailCode = String(1000 + ((seq * 7919 + Math.floor(Math.random() * 9000)) % 9000))
-    // 广州网约车试配运价：起步 12 元 + 每 100m 约 1.25 元（短单 ¥20~¥30，跨江长单 ¥38~¥62）
-    const baseFare = Math.max(16, Math.round(12 + (trip.distanceMeters / 100) * 1.35))
+    const profile = PASSENGER_PROFILES[Math.floor(seededFraction(s0 + 5) * PASSENGER_PROFILES.length)]
+    const tailNum = 1000 + Math.floor(seededFraction(s0 + 9) * 9000)
+    const tailCode = String(tailNum)
+    const phoneMasked = `${profile.phonePrefix}****${tailCode}`
+
+    // 广州网约车试配运价：起步 12 元 + 每 100m 约 1.35 元，乘以车型档位倍率
+    const rawFare = Math.max(16, Math.round((12 + (trip.distanceMeters / 100) * 1.35) * spec.fareMultiplier))
+    const platformFee = Math.round(rawFare * spec.platformFeeRate)
+    const dropStop = resolveTaxiStopGeometry(dropoff.id)
 
     result.push({
       id: `tx-${seq++}`,
       channel,
       passengerName: profile.name,
       passengerTag: profile.tag,
+      phoneMasked,
       tailCode,
+      tailVerified: false,
+      tailWrongAttempts: 0,
+      passengerLook: { ...profile.look },
       pickupPoiId: pickup.id,
       pickupName: pickup.name,
       dropoffPoiId: dropoff.id,
       dropoffName: dropoff.name,
       pickupDistanceM: toPickup.distanceMeters,
       tripDistanceM: trip.distanceMeters,
-      baseFare,
+      baseFare: rawFare,
+      platformFee,
       tip: 0,
       compensation: 0,
       seatbeltReminded: false,
@@ -159,14 +546,21 @@ export function generateTaxiOffers(
       violationsInTrip: 0,
       accidentsInTrip: 0,
       note: profile.note,
+      dropoffHint: dropStop.curbHint,
+      resolvedEvents: [],
     })
   }
   return result
 }
 
-/** 构造网约车各类互动与突发路况事件卡片 */
-export function buildTaxiEvent(kind: TaxiEventKind, order: TaxiRideOrder | null, roadName: string): TaxiEventPrompt {
-  const uid = `ev-${Date.now()}-${Math.floor(Math.random() * 999)}`
+/** 构造网约车各类互动与突发路况事件卡片（前后端共享选项与数值基准） */
+export function buildTaxiEvent(
+  kind: TaxiEventKind,
+  order: TaxiRideOrder | null,
+  roadName: string,
+  hasDashcam = false,
+): TaxiEventPrompt {
+  const uid = `ev-${kind}-${order?.id ?? 'free'}`
   const pname = order?.passengerName ?? '乘客'
 
   switch (kind) {
@@ -174,14 +568,14 @@ export function buildTaxiEvent(kind: TaxiEventKind, order: TaxiRideOrder | null,
       return {
         id: uid,
         kind,
-        badge: '上车核验',
+        badge: '发车前确认',
         speaker: `${pname}（尾号 ${order?.tailCode ?? '8848'}）`,
-        title: `${pname}已上车，准备前往 ${order?.dropoffName ?? '终点'}`,
-        description: `「师傅您好，尾号 ${order?.tailCode ?? '8848'}！${order?.note ?? '出发吧。'}」后排安全带目前未系，是否先提醒再发车？`,
+        title: `尾号核验通过 · 准备前往 ${order?.dropoffName ?? '终点'}`,
+        description: `${pname}已核验身份落座后排，但尚未系好安全带。是否先礼貌提醒系好安全带再开始计费？`,
         options: [
           {
             id: 'remind',
-            label: '礼貌提醒系好后排安全带',
+            label: '礼貌提醒系好后排安全带再出发',
             hint: '安全合规 · 乘客好感 +10',
             tone: 'primary',
             cashDelta: 0,
@@ -192,8 +586,8 @@ export function buildTaxiEvent(kind: TaxiEventKind, order: TaxiRideOrder | null,
           },
           {
             id: 'skip',
-            label: '不提醒，直接挂挡发车',
-            hint: '省事但存在违章与急刹差评风险',
+            label: '不提醒，直接挂挡开始计费',
+            hint: '省事但存在急刹扣分与差评风险',
             tone: 'neutral',
             cashDelta: 0,
             moodDelta: -10,
@@ -209,18 +603,20 @@ export function buildTaxiEvent(kind: TaxiEventKind, order: TaxiRideOrder | null,
         kind,
         badge: '突发追尾',
         title: `在${roadName}被后车追尾了！`,
-        description: '你刚稳稳减速，后方一辆低头看手机的轿车“咚”地追了你车尾！Aion Y 后保险杠刮花，对方下车连声道歉。',
+        description: '你刚稳稳减速，后方一辆低头看手机的轿车“咚”地追了你车尾！后保险杠刮花，对方下车连声道歉。',
         options: [
           {
             id: 'police',
-            label: '拍照报警走保险 · 对方全责赔误工费',
-            hint: '获赔 ¥45 · 乘客认可处理专业',
+            label: hasDashcam ? '调取 4K 记录仪报警走保险 · 对方全责赔误工费' : '拍照报警走保险 · 对方全责赔误工费',
+            hint: hasDashcam ? '4K 铁证速定责 · 获赔 ¥55 · 乘客认可专业' : '获赔 ¥45 · 乘客认可处理专业',
             tone: 'primary',
-            cashDelta: 45,
+            cashDelta: hasDashcam ? 55 : 45,
             moodDelta: 6,
             comfortDelta: -8,
             speedAction: 'stop',
-            outcomeText: '交警认定后车全责，保险直赔修车并补发误工费 +¥45。',
+            outcomeText: hasDashcam
+              ? '4K 双录铁证秒定后车全责，保险直赔修车并补发误工费 +¥55。'
+              : '交警认定后车全责，保险直赔修车并补发误工费 +¥45。',
           },
           {
             id: 'private',
@@ -268,14 +664,16 @@ export function buildTaxiEvent(kind: TaxiEventKind, order: TaxiRideOrder | null,
           },
           {
             id: 'dashcam',
-            label: '减速避让并一键保存行车记录仪举报',
-            hint: '安全通过 · 平台安全奖励 +¥10',
+            label: hasDashcam ? '减速避让并一键导出 4K 记录仪举报' : '减速避让并一键保存行车记录仪举报',
+            hint: hasDashcam ? '4K 清晰车牌秒采纳 · 平台安全激励 +¥16' : '安全通过 · 平台安全奖励 +¥10',
             tone: 'primary',
-            cashDelta: 10,
+            cashDelta: hasDashcam ? 16 : 10,
             moodDelta: 8,
             comfortDelta: -5,
             speedAction: 'slow',
-            outcomeText: '已保存恶意别车录像提交交管，获平台安全驾驶激励 +¥10。',
+            outcomeText: hasDashcam
+              ? '4K 记录仪清晰拍下恶意别车车牌，交管快速采纳并获平台激励 +¥16。'
+              : '已保存恶意别车录像提交交管，获平台安全驾驶激励 +¥10。',
           },
           {
             id: 'fight',
@@ -408,18 +806,20 @@ export function buildTaxiEvent(kind: TaxiEventKind, order: TaxiRideOrder | null,
         kind,
         badge: '警惕碰瓷',
         title: `${roadName}路边有人突然扑倒喊你撞人！`,
-        description: '你明明提前两米就刹停了，对方却顺势躺在你 Aion Y 车头前大喊：「哎哟腿断了！不给五百块别想走！」',
+        description: '你明明提前两米就刹停了，对方却顺势躺在你车头前大喊：「哎哟腿断了！不给五百块别想走！」',
         options: [
           {
             id: 'dashcam_110',
-            label: '锁好车门指着行车记录仪，直接拨打 110',
-            hint: '拆穿碰瓷零赔付 · 乘客拍手叫好 +14 好感',
+            label: hasDashcam ? '锁门亮出 4K 双录铁证并直接拨打 110' : '锁好车门指着行车记录仪，直接拨打 110',
+            hint: hasDashcam ? '4K 铁证协助抓获惯犯 · 见义勇为奖励 +¥15 · 好感 +16' : '拆穿碰瓷零赔付 · 乘客拍手叫好 +14 好感',
             tone: 'primary',
-            cashDelta: 0,
-            moodDelta: 14,
+            cashDelta: hasDashcam ? 15 : 0,
+            moodDelta: hasDashcam ? 16 : 14,
             comfortDelta: 0,
             speedAction: 'stop',
-            outcomeText: '对方一听有高清行车记录仪和 110，立马爬起来灰溜溜跑了！乘客狂赞你冷静！',
+            outcomeText: hasDashcam
+              ? '4K 高清双录直接拍清对方假摔全过程，警方表扬并奖励 +¥15，乘客狂赞你专业！'
+              : '对方一听有高清行车记录仪和 110，立马爬起来灰溜溜跑了！乘客狂赞你冷静！',
           },
           {
             id: 'pay_scam',
@@ -481,7 +881,7 @@ export function buildTaxiEvent(kind: TaxiEventKind, order: TaxiRideOrder | null,
           {
             id: 'safe_fast',
             label: '坚持守交规绝不闯灯，但在限速内高效变道',
-            hint: '零违章 · 既保安全又争取好评',
+            hint: '零违章 · 既保安全又争取好评 +¥6',
             tone: 'primary',
             cashDelta: 6,
             moodDelta: 8,
@@ -540,6 +940,14 @@ export function evaluateTaxiReview(order: TaxiRideOrder, comfort: number): TaxiR
   let score = order.moodScore
   const tags: string[] = []
 
+  if (order.tailVerified) {
+    tags.push('规范核验尾号')
+  }
+  if (order.tailWrongAttempts >= 2) {
+    score -= 6
+    tags.push('核验略慢')
+  }
+
   if (order.seatbeltReminded) {
     score += 8
     tags.push('贴心提醒安全带')
@@ -575,7 +983,7 @@ export function evaluateTaxiReview(order: TaxiRideOrder, comfort: number): TaxiR
       rating: 5,
       good: true,
       tags,
-      text: `${order.passengerName}给出五星好评：「Aion Y 空间宽敞，师傅提醒系安全带又守交规，开得稳当！」`,
+      text: `${order.passengerName}给出五星好评：「准点停在路边，上车规范核对尾号又提醒安全带，开得稳当！」`,
     }
   }
   if (clamped >= 68) {

@@ -20,6 +20,8 @@ import {
   useKeybindings,
 } from '../keybindings'
 import type { KeyActionId, KeyGroup } from '../keybindings'
+import { STEER_PRESETS, useDriveSettings } from '../driveSettings'
+import { DRIVER_LICENSE_MAX_POINTS } from '../../shared/taxi'
 import heroSunsetUrl from './hero-gz-sunset.png'
 import { HomeAtmosphere } from './HomeAtmosphere'
 import { useShop } from './useShop'
@@ -49,6 +51,7 @@ watch(() => props.game, next => { gameRef.value = next })
 
 const { shopBusy, shopMsg, shopMsgTone, sendShop } = useShop(gameRef, props.applyGame)
 const { bindings, rebind, resetAll, formatKeyCode } = useKeybindings()
+const { settings: driveSettings, setSteerSensitivity, setSteerReturnSpeed, applyPreset, resetDriveSettings } = useDriveSettings()
 const listeningKey = ref<KeyActionId | null>(null)
 const keyNotice = ref('点击任意键帽后按下键盘按键即可重绑，按 Esc 取消；若与现有键位冲突将自动互换。')
 
@@ -82,6 +85,18 @@ const riderBlockedReason = computed(() => {
   return ''
 })
 
+const licensePoints = computed(() => props.game.driverLicense?.points ?? DRIVER_LICENSE_MAX_POINTS)
+const taxiSuspendDaysLeft = computed(() => {
+  const until = props.game.driverLicense?.suspendedUntilDay ?? null
+  if (until === null) return 0
+  return Math.max(0, until - props.game.day)
+})
+const taxiBlockedReason = computed(() =>
+  taxiSuspendDaysLeft.value > 0
+    ? `驾照 12 分已扣光 · 禁接单剩 ${taxiSuspendDaysLeft.value} 天`
+    : '',
+)
+
 const rentPercent = computed(() => Math.min(100, Math.round((props.game.cash / rent) * 100)))
 const shiftsFull = computed(() => props.game.shifts >= 2)
 const closing = computed(() => props.game.day === week.length - 1)
@@ -99,6 +114,9 @@ function entryScopeLabel(entry: Entry): string {
   if (entry.kind === 'fine') return '执勤罚单'
   if (entry.kind === 'accident') return '事故账目'
   if (entry.kind === 'shop_buy') return '商店购置'
+  if (entry.kind === 'taxi_order') return '网约车完单'
+  if (entry.kind === 'taxi_tip') return '网约车奖励'
+  if (entry.kind === 'taxi_penalty') return '网约车罚单'
   if (entry.job) return slots[entry.slot]
   return '日结'
 }
@@ -196,7 +214,8 @@ function startListening(id: KeyActionId) {
 function handleResetKeys() {
   listeningKey.value = null
   resetAll()
-  keyNotice.value = '已全部恢复为默认电脑键位。'
+  resetDriveSettings()
+  keyNotice.value = '已全部恢复为默认电脑键位与方向盘灵敏度设置。'
 }
 
 function onWindowKeyDown(e: KeyboardEvent) {
@@ -422,16 +441,16 @@ onUnmounted(() => {
               <div>
                 <div class='job-meta-list'>
                   <span>• 当前出勤：{{ equippedCar.name }}</span>
-                  <span>• 真实里程计费，按单结算好评/差评</span>
-                  <span>• 含安全带提醒、突发行车事件与 3D 碰撞</span>
+                  <span>• 驾驶证记分：{{ licensePoints }} / {{ DRIVER_LICENSE_MAX_POINTS }} 分（扣光停运 7 天）</span>
+                  <span>• 含真实动态车流、尾号核验与电子眼抓拍</span>
                 </div>
                 <button
                   class='job-go-btn'
                   style='margin-top:14px'
-                  :disabled='locked || shiftsFull'
+                  :disabled='locked || shiftsFull || !!taxiBlockedReason'
                   @click='pickJob("taxi")'
                 >
-                  {{ shiftsFull ? '今日两班已满' : '启动网约车 · 上线听单' }}
+                  {{ taxiBlockedReason ? taxiBlockedReason : shiftsFull ? '今日两班已满' : '启动网约车 · 上线听单' }}
                 </button>
               </div>
             </article>
@@ -801,6 +820,55 @@ onUnmounted(() => {
         </div>
 
         <div class='home-modal-body'>
+          <!-- 车辆方向盘灵敏度设置（自动持久并实时同步至 3D 网约车） -->
+          <div class='home-steer-box'>
+            <div class='hsb-head'>
+              <div>
+                <h3>方向盘转向手感设置</h3>
+                <small>实时作用于广州 3D 网约车转向灵敏度与松手回正速度，驾驶途中也可随时微调</small>
+              </div>
+              <div class='hsb-presets'>
+                <button
+                  v-for='p in STEER_PRESETS'
+                  :key='p.label'
+                  type='button'
+                  class='hsb-preset-btn'
+                  :class='{ active: Math.abs(driveSettings.steerSensitivity - p.sens) < 0.06 }'
+                  :title='p.desc'
+                  @click='applyPreset(p.sens, p.ret)'
+                >
+                  {{ p.label }}
+                </button>
+              </div>
+            </div>
+            <div class='hsb-sliders'>
+              <label class='hsb-slider'>
+                <span>方向盘灵敏度</span>
+                <input
+                  type='range'
+                  min='0.5'
+                  max='2.0'
+                  step='0.05'
+                  :value='driveSettings.steerSensitivity'
+                  @input='setSteerSensitivity(Number(($event.target as HTMLInputElement).value))'
+                >
+                <b>{{ driveSettings.steerSensitivity.toFixed(2) }}x</b>
+              </label>
+              <label class='hsb-slider'>
+                <span>松手回正速度</span>
+                <input
+                  type='range'
+                  min='0.6'
+                  max='1.8'
+                  step='0.05'
+                  :value='driveSettings.steerReturnSpeed'
+                  @input='setSteerReturnSpeed(Number(($event.target as HTMLInputElement).value))'
+                >
+                <b>{{ driveSettings.steerReturnSpeed.toFixed(2) }}x</b>
+              </label>
+            </div>
+          </div>
+
           <div class='keys-notice'>{{ keyNotice }}</div>
           <div class='keys-groups'>
             <div v-for='group in keyGroups' :key='group' class='keys-col'>

@@ -20,6 +20,7 @@ export default defineConfig({
       server.middlewares.use('/api/game', api.handle)
       server.middlewares.use('/api/delivery', api.handleDelivery)
       server.middlewares.use('/api/shop', api.handleShop)
+      server.middlewares.use('/api/taxi', api.handleTaxi)
       server.middlewares.use('/api/art', art.handle)
       server.httpServer?.once('close', api.close)
     },

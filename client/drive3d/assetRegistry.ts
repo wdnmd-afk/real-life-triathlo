@@ -26,6 +26,12 @@ export interface LoadedBuildingTemplate {
   primitives: InstancedModelPrimitive[]
 }
 
+export interface LoadedSceneTemplate {
+  id: string
+  dimensions: [number, number, number]
+  scene: THREE.Group
+}
+
 function disposeMaterialTree(mat: THREE.Material) {
   const record = mat as unknown as Record<string, unknown>
   for (const value of Object.values(record)) {
@@ -59,16 +65,38 @@ function resolvePublicUrl(relPath: string): string {
   return `${base}${clean}`
 }
 
+/** 归一化 GLTF 节点名，兼容 Three.js GLTFLoader 去除 `.` 或改写字符的情况 */
+export function normalizeNodeName(name: string): string {
+  return name.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()
+}
+
+/** 在加载后的 GLB 场景中按原始名或归一化名查找节点（如 Steer.FL / SteerFL） */
+export function findNodeByName(root: THREE.Object3D, targetName: string): THREE.Object3D | null {
+  const exact = root.getObjectByName(targetName)
+  if (exact) return exact
+  const want = normalizeNodeName(targetName)
+  let found: THREE.Object3D | null = null
+  root.traverse(obj => {
+    if (!found && obj.name && normalizeNodeName(obj.name) === want) {
+      found = obj
+    }
+  })
+  return found
+}
+
 /**
- * 广州 3D 场景异步 GLB 资产注册表（对齐执行单 06 与 14）：
+ * 广州 3D 场景异步 GLB 资产注册表（对齐执行单 06、14 与 16）：
  * - 按 client/public/models/manifest.json 异步加载自包含 GLB；
- * - 拆解为保留局部变换矩阵的图元列表供 InstancedMesh 合批；
+ * - 支持两类消费模式：
+ *   1) loadInstancedTemplate / loadBuildingTemplate：拆解为带局部矩阵的图元列表供 InstancedMesh 合批（建筑、行道树）；
+ *   2) loadSceneTemplate：保留完整节点树与枢轴/挂点，供玩家车、NPC 车流与商铺套件按需克隆并共享几何体；
  * - 场景卸载后自动拦截并释放迟到的异步加载结果，防止显存泄漏。
  */
 export class AssetRegistry {
   private loader = new GLTFLoader()
   private manifestPromise: Promise<ModelManifest | null> | null = null
-  private templatePromises = new Map<string, Promise<LoadedBuildingTemplate | null>>()
+  private instancedPromises = new Map<string, Promise<LoadedBuildingTemplate | null>>()
+  private scenePromises = new Map<string, Promise<LoadedSceneTemplate | null>>()
   private ownedGeometries = new Set<THREE.BufferGeometry>()
   private ownedMaterials = new Set<THREE.Material>()
   private disposed = false
@@ -87,9 +115,19 @@ export class AssetRegistry {
     return this.manifestPromise
   }
 
-  loadBuildingTemplate(assetId: string): Promise<LoadedBuildingTemplate | null> {
+  private tuneMaterialForTime(mat: THREE.Material, role: string) {
+    if (!(mat instanceof THREE.MeshStandardMaterial)) return
+    if (role.startsWith('building.') && mat.emissiveIntensity > 0) {
+      mat.emissiveIntensity *= this.night ? 1.85 : 0.45
+    } else if (role.startsWith('vegetation.') && this.night) {
+      mat.color.multiplyScalar(0.56)
+    }
+  }
+
+  /** 加载适合 InstancedMesh 合批的静态资产（通用建筑、岭南行道树等） */
+  loadInstancedTemplate(assetId: string): Promise<LoadedBuildingTemplate | null> {
     if (this.disposed) return Promise.resolve(null)
-    const cached = this.templatePromises.get(assetId)
+    const cached = this.instancedPromises.get(assetId)
     if (cached) return cached
 
     const task = (async (): Promise<LoadedBuildingTemplate | null> => {
@@ -102,11 +140,10 @@ export class AssetRegistry {
       try {
         gltf = await this.loader.loadAsync(resolvePublicUrl(entry.near))
       } catch (error) {
-        console.warn(`加载建筑 GLB 失败，保留占位：${assetId}`, error)
+        console.warn(`加载合批 GLB 失败，保留占位：${assetId}`, error)
         return null
       }
 
-      // 场景卸载后到达的 GLB 立即释放，不再挂载。
       if (this.disposed) {
         disposeObjectResources(gltf.scene)
         return null
@@ -114,6 +151,7 @@ export class AssetRegistry {
 
       gltf.scene.updateMatrixWorld(true)
       const primitives: InstancedModelPrimitive[] = []
+      const seenMats = new Set<THREE.Material>()
 
       gltf.scene.traverse(obj => {
         if (!(obj instanceof THREE.Mesh) || !obj.geometry || !obj.material) return
@@ -122,13 +160,12 @@ export class AssetRegistry {
         const mat = mats[0]
         if (!mat) return
 
-        // 按早/午/晚时段调节建筑窗格与塔冠自发光强度，确保白天克制、夜晚自然亮窗。
-        if (mat instanceof THREE.MeshStandardMaterial && mat.emissiveIntensity > 0) {
-          mat.emissiveIntensity *= this.night ? 1.85 : 0.45
+        if (!seenMats.has(mat)) {
+          seenMats.add(mat)
+          this.tuneMaterialForTime(mat, entry.role)
+          this.ownedMaterials.add(mat)
         }
-
         this.ownedGeometries.add(obj.geometry)
-        this.ownedMaterials.add(mat)
         primitives.push({ geometry: obj.geometry, material: mat, localMatrix })
       })
 
@@ -144,7 +181,61 @@ export class AssetRegistry {
       }
     })()
 
-    this.templatePromises.set(assetId, task)
+    this.instancedPromises.set(assetId, task)
+    return task
+  }
+
+  loadBuildingTemplate(assetId: string): Promise<LoadedBuildingTemplate | null> {
+    return this.loadInstancedTemplate(assetId)
+  }
+
+  /** 加载保留完整层级与挂点/枢轴的 GLB 场景模板（玩家车、NPC 车流、商铺门面、取餐架、餐袋等） */
+  loadSceneTemplate(assetId: string): Promise<LoadedSceneTemplate | null> {
+    if (this.disposed) return Promise.resolve(null)
+    const cached = this.scenePromises.get(assetId)
+    if (cached) return cached
+
+    const task = (async (): Promise<LoadedSceneTemplate | null> => {
+      const manifest = await this.loadManifest()
+      if (this.disposed || !manifest) return null
+      const entry = manifest.assets[assetId]
+      if (!entry?.near) return null
+
+      let gltf
+      try {
+        gltf = await this.loader.loadAsync(resolvePublicUrl(entry.near))
+      } catch (error) {
+        console.warn(`加载场景 GLB 失败，保留占位：${assetId}`, error)
+        return null
+      }
+
+      if (this.disposed) {
+        disposeObjectResources(gltf.scene)
+        return null
+      }
+
+      const seenMats = new Set<THREE.Material>()
+      gltf.scene.traverse(obj => {
+        if (!(obj instanceof THREE.Mesh)) return
+        if (obj.geometry) this.ownedGeometries.add(obj.geometry)
+        const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : []
+        for (const mat of mats) {
+          if (!seenMats.has(mat)) {
+            seenMats.add(mat)
+            this.tuneMaterialForTime(mat, entry.role)
+            this.ownedMaterials.add(mat)
+          }
+        }
+      })
+
+      return {
+        id: assetId,
+        dimensions: entry.dimensions_m,
+        scene: gltf.scene,
+      }
+    })()
+
+    this.scenePromises.set(assetId, task)
     return task
   }
 
@@ -160,6 +251,7 @@ export class AssetRegistry {
     this.ownedMaterials.forEach(disposeMaterialTree)
     this.ownedGeometries.clear()
     this.ownedMaterials.clear()
-    this.templatePromises.clear()
+    this.instancedPromises.clear()
+    this.scenePromises.clear()
   }
 }

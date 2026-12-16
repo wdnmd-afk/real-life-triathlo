@@ -43,7 +43,7 @@ const panel = computed(() => {
       <button
         v-for='(icon, job) in roles'
         :key='job'
-        :disabled='locked || (job === "rider" && (game.riderDaily?.impoundedToday || game.riderDaily?.suspendedToday))'
+        :disabled='locked || (job === "rider" && (game.riderDaily?.impoundedToday || game.riderDaily?.suspendedToday)) || (job === "taxi" && game.driverLicense?.suspendedUntilDay !== null && game.driverLicense?.suspendedUntilDay !== undefined && game.day < game.driverLicense.suspendedUntilDay)'
         @click='emit("action", job)'
       >
         <component :is='icon' :size='28'/>
@@ -52,6 +52,10 @@ const panel = computed(() => {
           <small v-if='job === "rider" && game.riderDaily?.impoundedToday'>今日已扣车</small>
           <small v-else-if='job === "rider" && game.riderDaily?.suspendedToday'>今日重伤停工</small>
           <small v-else-if='job === "rider"'>多单计件 · 广州路网</small>
+          <small v-else-if='job === "taxi" && game.driverLicense?.suspendedUntilDay !== null && game.driverLicense?.suspendedUntilDay !== undefined && game.day < game.driverLicense.suspendedUntilDay'>
+            驾照 12 分扣光 · 禁接单剩 {{ game.driverLicense.suspendedUntilDay - game.day }} 天
+          </small>
+          <small v-else-if='job === "taxi"'>驾照 {{ game.driverLicense?.points ?? 12 }}/12 分 · 按单计件</small>
           <small v-else>¥{{ jobs[job].gross - jobs[job].cost }}{{ jobs[job].bonus ? ` 至 ${jobs[job].gross - jobs[job].cost + jobs[job].bonus}` : ' 固定' }}</small>
         </span>
       </button>
@@ -63,14 +67,36 @@ const panel = computed(() => {
   </section>
   <section v-else-if='phase === "receipt" && game.lastReceipt' class='strip ticket'>
     <div class='speech'>
-      <small>送外卖 · 完成 {{ game.lastReceipt.deliveredCount }} 单 · 本班净收 {{ game.lastReceipt.netIncome >= 0 ? `+¥${game.lastReceipt.netIncome}` : `−¥${Math.abs(game.lastReceipt.netIncome)}` }}</small>
-      <h2>{{ game.lastReceipt.note }}</h2>
-      <p>
-        配送费 ¥{{ game.lastReceipt.orderFees }}　打赏 ¥{{ game.lastReceipt.tips }}　差评扣款 ¥{{ game.lastReceipt.deductions }}
-        <template v-if='game.lastReceipt.finesAndAccidents !== 0'>
-          　罚单/事故 {{ game.lastReceipt.finesAndAccidents > 0 ? `+¥${game.lastReceipt.finesAndAccidents}` : `−¥${Math.abs(game.lastReceipt.finesAndAccidents)}` }}
-        </template>
-      </p>
+      <template v-if='game.lastReceipt.job === "taxi"'>
+        <small>
+          开网约车<template v-if='game.lastReceipt.carLabel'> · {{ game.lastReceipt.carLabel }}</template>
+          · 完成 {{ game.lastReceipt.deliveredCount }} 单
+          <template v-if='game.lastReceipt.goodRatePct !== undefined'> · 好评率 {{ game.lastReceipt.goodRatePct }}%</template>
+          · 本班净收 {{ game.lastReceipt.netIncome >= 0 ? `+¥${game.lastReceipt.netIncome}` : `−¥${Math.abs(game.lastReceipt.netIncome)}` }}
+        </small>
+        <h2>{{ game.lastReceipt.note }}</h2>
+        <p>
+          车费总额 ¥{{ game.lastReceipt.orderFees }}
+          <template v-if='(game.lastReceipt.platformFee ?? game.lastReceipt.deductions) > 0'>
+            　平台抽成 −¥{{ game.lastReceipt.platformFee ?? game.lastReceipt.deductions }}
+          </template>
+          <template v-else>　自有车免抽成</template>
+          　奖赏/服务奖 ¥{{ game.lastReceipt.tips }}
+          <template v-if='game.lastReceipt.finesAndAccidents !== 0'>
+            　路况奖惩 {{ game.lastReceipt.finesAndAccidents > 0 ? `+¥${game.lastReceipt.finesAndAccidents}` : `−¥${Math.abs(game.lastReceipt.finesAndAccidents)}` }}
+          </template>
+        </p>
+      </template>
+      <template v-else>
+        <small>送外卖 · 完成 {{ game.lastReceipt.deliveredCount }} 单 · 本班净收 {{ game.lastReceipt.netIncome >= 0 ? `+¥${game.lastReceipt.netIncome}` : `−¥${Math.abs(game.lastReceipt.netIncome)}` }}</small>
+        <h2>{{ game.lastReceipt.note }}</h2>
+        <p>
+          配送费 ¥{{ game.lastReceipt.orderFees }}　打赏 ¥{{ game.lastReceipt.tips }}　差评扣款 ¥{{ game.lastReceipt.deductions }}
+          <template v-if='game.lastReceipt.finesAndAccidents !== 0'>
+            　罚单/事故 {{ game.lastReceipt.finesAndAccidents > 0 ? `+¥${game.lastReceipt.finesAndAccidents}` : `−¥${Math.abs(game.lastReceipt.finesAndAccidents)}` }}
+          </template>
+        </p>
+      </template>
     </div>
     <button class='primary' :disabled='locked' @click='emit("action", "next")'>{{ game.slot < 2 && !game.riderDaily?.suspendedToday ? '收下小票' : closing ? '收工交租' : '收工回家' }}<ArrowRight/></button>
   </section>

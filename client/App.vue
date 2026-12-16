@@ -13,18 +13,21 @@ import HomeHub from './home/HomeHub.vue'
 const { game, busy, error, send, applyGame } = useGame()
 const drive = computed(() => {
   const stage = game.value?.phase
-  return stage === 'pickup' || stage === 'hospital' || stage === 'ride' ? stage : null
+  return stage === 'ride' ? stage : null
 })
-const taxiDrive = computed(() => drive.value === 'pickup' || drive.value === 'hospital' ? drive.value : null)
+const taxiMode = computed(() => game.value?.phase === 'taxi' && !!game.value?.taxi)
 const deliveryMode = computed(() => game.value?.phase === 'delivery' && !!game.value?.delivery)
 const homeMode = computed(() => game.value?.phase === 'home')
-const fullscreen = computed(() => !!taxiDrive.value || deliveryMode.value || homeMode.value)
+const fullscreen = computed(() => taxiMode.value || deliveryMode.value || homeMode.value)
 
 function entryScopeLabel(entry: Entry): string {
   if (entry.kind === 'living' || entry.kind === 'rent') return '日结'
   if (entry.kind === 'fine') return '执勤罚单'
   if (entry.kind === 'accident') return '事故账目'
   if (entry.kind === 'shop_buy') return '商店购置'
+  if (entry.kind === 'taxi_order') return '网约车完单'
+  if (entry.kind === 'taxi_tip') return '网约车奖励'
+  if (entry.kind === 'taxi_penalty') return '网约车赔付'
   if (entry.job) return slots[entry.slot]
   return '日结'
 }
@@ -60,10 +63,10 @@ onMounted(() => send())
       <h1 v-if='!drive'>跑完这单就回家</h1>
       <button class='pause' title='暂停' aria-label='暂停' @click='open("pause")'><Pause fill='currentColor'/></button>
     </header>
-    <!-- 网约车走广州 3D 驾驶；外卖以 shiftId 保持同班连续视口，不因存档 version 变化重挂组件。 -->
-    <GuangzhouDrive v-if='taxiDrive' :key='`${taxiDrive}:${game.version}`'
-      :stage='taxiDrive' :day='game.day' :slot='game.slot' :cash='game.cash' :locked='locked'
-      @action='send' @ledger='open("ledger")' @pause='open("pause")'/>
+    <!-- 网约车与外卖均以 shiftId 保持同班连续视口，不因存档 version 变化重挂组件。 -->
+    <GuangzhouDrive v-if='taxiMode && game.taxi' :key='game.taxi.shiftId'
+      :game='game' :locked='locked' :apply-game='applyGame'
+      @ledger='open("ledger")' @pause='open("pause")'/>
     <RiderWorkspace v-else-if='deliveryMode && game.delivery' :key='game.delivery.shiftId'
       :game='game' :locked='locked' :apply-game='applyGame'
       @ledger='open("ledger")' @pause='open("pause")'/>
@@ -116,8 +119,10 @@ onMounted(() => send())
       <template v-else-if='panel === "return_home"'>
         <p class='gz-dialog-desc'>
           {{ game.phase === 'delivery' && game.delivery?.activeOrders.length
-            ? `当前还有 ${game.delivery.activeOrders.length} 笔未送完订单，返回大厅将结束本次行程，已入账的现金、资产与今日记录都会保留。`
-            : '将离开当前工作场景返回羊城主大厅，已入账的现金、车辆房产和今日进度均会完整保留。' }}
+            ? `当前还有 ${game.delivery.activeOrders.length} 笔未送完外卖订单，返回大厅将结束本次行程，已入账的现金、资产与今日记录都会保留。`
+            : game.phase === 'taxi' && game.taxi?.currentOrder
+              ? `当前还有乘客「${game.taxi.currentOrder.passengerName}」的在途行程，返回大厅将结束本次出车，已入账的车费、资产与今日记录都会保留。`
+              : '将离开当前工作场景返回羊城主大厅，已入账的现金、车辆房产和今日进度均会完整保留。' }}
         </p>
         <div class='gz-dialog-actions'>
           <button class='gz-menu-btn cyan' :disabled='busy' @click='confirmReturnHome'><Home :size='17'/> 确认返回大厅</button>

@@ -5,6 +5,7 @@ import {
   CHUNK_SIZE,
   districtNameAt,
   findRoadRoute,
+  getBikeLaneBarrierSegments,
   GUANGZHOU_BRIDGE_X,
   GZ_BLOCKS,
   GZ_INTERSECTIONS,
@@ -22,6 +23,7 @@ import {
   WORLD_HALF_Z,
 } from '../../shared/gzMap'
 import type {
+  BikeLaneBarrierSegment,
   GzBlock,
   GzIntersection,
   GzPoi,
@@ -39,6 +41,7 @@ export {
   CHUNK_SIZE,
   districtNameAt,
   findRoadRoute,
+  getBikeLaneBarrierSegments,
   GUANGZHOU_BRIDGE_X,
   GZ_BLOCKS as CITY_BLOCKS,
   GZ_INTERSECTIONS as INTERSECTIONS,
@@ -56,6 +59,7 @@ export {
   WORLD_HALF_Z,
 }
 export type {
+  BikeLaneBarrierSegment,
   GzBlock as CityBlock,
   GzIntersection as IntersectionDef,
   GzPoi,
@@ -187,9 +191,10 @@ function makeStaticBox(
 
 /**
  * 生成 3.2km × 2.4km 全城静态碰撞体（供 50m SpatialHashOBB 索引）：
- * 包含 33 个街区外框、三座跨江桥护栏、珠江两岸江堤（三桥口精确开口）、D 级微巷汽车限宽石墩与城市外围边界。
+ * 包含 33 个街区外框、三座跨江桥护栏、珠江两岸江堤（三桥口精确开口）、A 级机非隔离护栏与城市外围边界；
+ * 仅在汽车模式下加入 D 级微巷入口限宽石墩，电动车模式可自由穿行城中村微巷。
  */
-export function buildStaticColliders(): OBB[] {
+export function buildStaticColliders(mode: 'car' | 'scooter' = 'car'): OBB[] {
   const list: OBB[] = []
 
   // 1. 全部城市街区外框
@@ -219,15 +224,26 @@ export function buildStaticColliders(): OBB[] {
     list.push(makeStaticBox(`${id}-r`, 'bridge_rail', name, bx + 12.2, bx + 14.5, BRIDGE_START_Z + 2, BRIDGE_END_Z - 2, 16))
   }
 
-  // 4. D 级城中村微巷入口限宽石墩（阻止汽车硬闯，保留给后续九号电动车穿行）
-  for (const r of GZ_ROADS) {
-    if (r.grade !== 'D') continue
-    const entrances = r.axis === 'x'
-      ? [{ x: r.start + 14, z: r.coord }, { x: r.end - 14, z: r.coord }]
-      : [{ x: r.coord, z: r.start + 14 }, { x: r.coord, z: r.end - 14 }]
-    entrances.forEach((pt, idx) => {
-      list.push(makeStaticBox(`bollard-${r.id}-${idx}`, 'roadwork', `${r.name}汽车禁行石墩`, pt.x - 1.2, pt.x + 1.2, pt.z - 2.6, pt.z + 2.6, 2))
-    })
+  // 4. D 级城中村微巷入口限宽石墩（仅阻挡汽车硬闯，放行九号电动车穿行抄近路）
+  if (mode === 'car') {
+    for (const r of GZ_ROADS) {
+      if (r.grade !== 'D') continue
+      const entrances = r.axis === 'x'
+        ? [{ x: r.start + 14, z: r.coord }, { x: r.end - 14, z: r.coord }]
+        : [{ x: r.coord, z: r.start + 14 }, { x: r.coord, z: r.end - 14 }]
+      entrances.forEach((pt, idx) => {
+        list.push(makeStaticBox(`bollard-${r.id}-${idx}`, 'roadwork', `${r.name}汽车禁行石墩`, pt.x - 1.2, pt.x + 1.2, pt.z - 2.6, pt.z + 2.6, 2))
+      })
+    }
+  }
+
+  // 4.5 A 级主干道机非隔离护栏（与 scene3d.ts 1:1 共用开口区间，路口与 POI 前留足净空）
+  for (const seg of getBikeLaneBarrierSegments()) {
+    if (seg.axis === 'x') {
+      list.push(makeStaticBox(seg.id, 'bridge_rail', '机非隔离护栏', seg.start, seg.end, seg.coord - 0.16, seg.coord + 0.16, 1.05))
+    } else {
+      list.push(makeStaticBox(seg.id, 'bridge_rail', '机非隔离护栏', seg.coord - 0.16, seg.coord + 0.16, seg.start, seg.end, 1.05))
+    }
   }
 
   // 5. 城市四周外边界围栏
@@ -239,18 +255,22 @@ export function buildStaticColliders(): OBB[] {
   return list
 }
 
-export function nearestRoadSpot(x: number, z: number): { x: number; z: number; yaw: number } {
-  let best = { x: -320, z: -233.5, yaw: Math.PI / 2, dist: Infinity }
+export function nearestRoadSpot(x: number, z: number, mode: 'car' | 'scooter' = 'car'): { x: number; z: number; yaw: number } {
+  let best = { x: mode === 'scooter' ? 1034 : -320, z: mode === 'scooter' ? -520 : -233.5, yaw: Math.PI / 2, dist: Infinity }
   for (const r of GZ_ROADS) {
-    if (!r.allowCar) continue
+    if (mode === 'car' && !r.allowCar) continue
+    if (mode === 'scooter' && !r.allowScooter) continue
+    const lateral = mode === 'scooter'
+      ? (r.hasBikeLane ? r.width / 2 - r.bikeLaneWidth / 2 : r.grade === 'D' ? 0 : r.width * 0.34)
+      : 5.5
     if (r.axis === 'x') {
       const cx = Math.max(r.start + 24, Math.min(r.end - 24, x))
       const d = Math.hypot(cx - x, r.coord - z)
-      if (d < best.dist) best = { x: cx, z: r.coord + 5.5, yaw: Math.PI / 2, dist: d }
+      if (d < best.dist) best = { x: cx, z: r.coord + lateral, yaw: Math.PI / 2, dist: d }
     } else {
       const cz = Math.max(r.start + 24, Math.min(r.end - 24, z))
       const d = Math.hypot(r.coord - x, cz - z)
-      if (d < best.dist) best = { x: r.coord - 5.5, z: cz, yaw: 0, dist: d }
+      if (d < best.dist) best = { x: r.coord - lateral, z: cz, yaw: 0, dist: d }
     }
   }
   return { x: best.x, z: best.z, yaw: best.yaw }

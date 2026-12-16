@@ -1,3 +1,5 @@
+import { GZ_POIS } from './pois'
+
 /**
  * 广州（羊城）3.2km × 2.4km 半写实开放城市道路网络定义（前后端共用，零 Three.js/DOM 依赖）。
  * 坐标系：1 单位 = 1 米，+X 东，-Z 北，+Z 南，+Y 上。
@@ -202,4 +204,89 @@ export function laneZoneAt(x: number, z: number, yaw: number): LaneZone {
 
   if (onRightHalf && bestAbsOffset >= half * 0.48) return 'motor_right'
   return 'motor_other'
+}
+
+export interface BikeLaneBarrierSegment {
+  id: string
+  roadId: string
+  axis: 'x' | 'z'
+  /** 护栏中心线垂直坐标（axis === 'x' 时为 z，axis === 'z' 时为 x） */
+  coord: number
+  start: number
+  end: number
+}
+
+function subtractInterval(
+  intervals: readonly [number, number][],
+  cutStart: number,
+  cutEnd: number,
+): [number, number][] {
+  const next: [number, number][] = []
+  for (const [a, b] of intervals) {
+    if (cutEnd <= a || cutStart >= b) {
+      next.push([a, b])
+      continue
+    }
+    if (cutStart > a) next.push([a, cutStart])
+    if (cutEnd < b) next.push([cutEnd, b])
+  }
+  return next
+}
+
+let cachedBarrierSegments: readonly BikeLaneBarrierSegment[] | null = null
+
+/**
+ * 计算全城 A 级主干道机非隔离护栏段（供 world.ts 静态碰撞与 scene3d.ts InstancedMesh 1:1 共用）：
+ * - 严格布置在机非分隔白线（±(width/2 - bikeLaneWidth) = ±11.2m）处；
+ * - 所有交叉路口前后留足 24~28m 渐变开口，所有邻近 POI 停靠点前后留足 22m 进出开口，避免车辆进出卡死。
+ */
+export function getBikeLaneBarrierSegments(): readonly BikeLaneBarrierSegment[] {
+  if (cachedBarrierSegments) return cachedBarrierSegments
+
+  const segments: BikeLaneBarrierSegment[] = []
+  for (const road of GZ_ROADS) {
+    if (road.grade !== 'A' || !road.hasBikeLane) continue
+    const lateral = road.width / 2 - road.bikeLaneWidth
+    const crossRoads = GZ_ROADS.filter(other => {
+      if (other.axis === road.axis) return false
+      const otherInSpan = other.coord >= road.start - 20 && other.coord <= road.end + 20
+      const roadInOther = road.coord >= other.start - 24 && road.coord <= other.end + 24
+      return otherInSpan && roadInOther
+    })
+
+    for (const side of [-1, 1] as const) {
+      const barrierCoord = road.coord + side * lateral
+      let spans: [number, number][] = [[road.start + 26, road.end - 26]]
+
+      // 1) 每个垂直道路交汇处前后留出过渡开口（不堵转弯、斑马线与微巷出入口）
+      for (const cr of crossRoads) {
+        const halfGap = Math.max(24, cr.width / 2 + 16)
+        spans = subtractInterval(spans, cr.coord - halfGap, cr.coord + halfGap)
+      }
+
+      // 2) 同侧临近 POI 停靠点前后留出 22m 进出开口，确保网约车/骑手靠边上下客与取餐零阻碍
+      for (const poi of GZ_POIS) {
+        const poiCross = road.axis === 'x' ? poi.parkZ : poi.parkX
+        const poiAlong = road.axis === 'x' ? poi.parkX : poi.parkZ
+        if (Math.abs(poiCross - barrierCoord) <= 16) {
+          spans = subtractInterval(spans, poiAlong - 22, poiAlong + 22)
+        }
+      }
+
+      spans.forEach(([a, b], idx) => {
+        if (b - a < 16) return
+        segments.push({
+          id: `barrier-${road.id}-${side > 0 ? 'p' : 'n'}-${idx}`,
+          roadId: road.id,
+          axis: road.axis,
+          coord: barrierCoord,
+          start: Math.round(a * 10) / 10,
+          end: Math.round(b * 10) / 10,
+        })
+      })
+    }
+  }
+
+  cachedBarrierSegments = segments
+  return segments
 }

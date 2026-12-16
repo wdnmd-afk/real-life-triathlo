@@ -1,5 +1,6 @@
 import type { DeliveryShiftState, RiderDailyState, ShiftReceiptSummary } from './delivery'
 import type { PlayerAssets } from './shop'
+import type { DriverLicenseState, TaxiShiftState } from './taxi'
 
 export const week = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 export const slots = ['早班', '午班', '晚班']
@@ -14,7 +15,7 @@ export const jobs = {
 export type Job = keyof typeof jobs
 export type Place = 'south_gate.tree' | 'south_gate.awning'
 export type DriveStage = 'pickup' | 'hospital' | 'ride'
-export type Phase = 'home' | DriveStage | 'delivery' | 'kitchen' | 'door' | 'shelf' | 'wait'
+export type Phase = 'home' | 'taxi' | DriveStage | 'delivery' | 'kitchen' | 'door' | 'shelf' | 'wait'
   | 'patrol' | 'receipt' | 'end'
 export type Action = Job | Place | 'reset' | 'skip' | 'sleep' | 'arrive' | 'smooth'
   | 'hard' | 'collect' | 'message' | 'stay' | 'deliver' | 'next' | 'return_home'
@@ -25,6 +26,9 @@ export type LedgerEntryKind =
   | 'delivery_tip'
   | 'delivery_deduct'
   | 'delivery_refund'
+  | 'taxi_order'
+  | 'taxi_tip'
+  | 'taxi_penalty'
   | 'fine'
   | 'accident'
   | 'shop_buy'
@@ -58,7 +62,11 @@ export interface Game {
   riderDaily?: RiderDailyState
   /** 当前外卖班次权威状态（phase === 'delivery' 时生效） */
   delivery?: DeliveryShiftState
-  /** 最近一班的结构化收据汇总（避免外卖多单按旧固定班薪反推奖励） */
+  /** 当前网约车班次权威状态（phase === 'taxi' 时生效） */
+  taxi?: TaxiShiftState
+  /** 驾驶证 12 分与电子监控违章记录（扣光 12 分停运 7 天） */
+  driverLicense?: DriverLicenseState
+  /** 最近一班的结构化收据汇总（避免外卖/网约车按单模式被旧固定班薪反推） */
   lastReceipt?: ShiftReceiptSummary
   /** 玩家名下持久化的车辆、房产与装备资产 */
   assets?: PlayerAssets

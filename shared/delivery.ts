@@ -232,7 +232,7 @@ export interface HallQuotePreview {
 }
 
 export interface ShiftReceiptSummary {
-  job: 'rider'
+  job: 'rider' | 'taxi'
   deliveredCount: number
   orderFees: number
   tips: number
@@ -240,6 +240,10 @@ export interface ShiftReceiptSummary {
   finesAndAccidents: number
   netIncome: number
   note: string
+  /** 网约车专属扩展展示信息（可选，兼容旧档） */
+  platformFee?: number
+  goodRatePct?: number
+  carLabel?: string
 }
 
 /** 电脑端提交给 POST /api/delivery 的结构化动作载荷 */
