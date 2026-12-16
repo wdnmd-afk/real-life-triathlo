@@ -1,0 +1,956 @@
+.play.gz-fullscreen {
+  height: 100dvh;
+  display: block;
+  overflow: hidden;
+  background: #141921;
+}
+.gta-stage {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gta-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 左上角：极简半透明黑色动态提示条 */
+.gta-toast {
+  position: absolute;
+  left: 22px;
+  top: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(620px, 64vw);
+  padding: 9px 15px;
+  border-radius: 4px;
+  background: rgba(14, 18, 24, 0.76);
+  backdrop-filter: blur(8px);
+  color: #f4f6fa;
+  font-size: 14px;
+  font-weight: 500;
+  border-left: 3px solid rgba(255, 255, 255, 0.34);
+  pointer-events: none;
+  transition: border-color .18s, background .18s;
+}
+.gta-toast.alert {
+  border-left-color: #ff5e6c;
+  background: rgba(34, 14, 18, 0.84);
+}
+.gta-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: rgba(235, 240, 248, 0.72);
+  white-space: nowrap;
+}
+.gta-keys kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* 左上角碰撞、空间哈希与车道断面监视器（按 C 开启） */
+.gta-debug {
+  position: absolute;
+  left: 22px;
+  top: 68px;
+  width: 410px;
+  padding: 11px 14px;
+  border-radius: 4px;
+  background: rgba(14, 18, 25, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #eef2f8;
+  display: grid;
+  gap: 7px;
+  font-size: 12.5px;
+  z-index: 3;
+}
+.gta-debug-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gta-badge {
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.gta-badge.ok { background: #2d8a62; color: #eafff5; }
+.gta-badge.warn { background: #f2b749; color: #16181f; }
+.gta-badge.hit { background: #e84552; color: #fff; }
+.gta-debug-body {
+  display: grid;
+  gap: 3px;
+  color: rgba(226, 232, 242, 0.88);
+  line-height: 1.45;
+}
+.gta-debug-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gta-debug-actions button {
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: 3px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.gta-debug-actions button:hover {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
+/* 右上角：五星评分 + 荧光绿描边金额 + 微控条 */
+.gta-top-right {
+  position: absolute;
+  right: 24px;
+  top: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  z-index: 3;
+}
+.gta-stars {
+  display: flex;
+  gap: 3px;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.85));
+}
+.gta-stars svg {
+  color: rgba(255, 255, 255, 0.28);
+  stroke: #0c0d12;
+  stroke-width: 1.8;
+}
+.gta-stars svg.lit {
+  color: #ffffff;
+}
+.gta-money {
+  min-height: auto;
+  padding: 0;
+  background: none !important;
+  color: #5ee27a !important;
+  font-family: 'Impact', 'Arial Black', 'Microsoft YaHei', sans-serif;
+  font-size: 32px;
+  line-height: 1.05;
+  letter-spacing: 1px;
+  text-shadow:
+    -2px -2px 0 #0b1910,
+     2px -2px 0 #0b1910,
+    -2px  2px 0 #0b1910,
+     2px  2px 0 #0b1910,
+     0    4px 10px rgba(0, 0, 0, 0.72);
+}
+.gta-money:hover {
+  filter: brightness(1.12);
+}
+.gta-slot {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
+  margin-bottom: 4px;
+}
+.gta-mini-controls {
+  display: flex;
+  gap: 6px;
+  opacity: 0.72;
+  transition: opacity .18s;
+}
+.gta-mini-controls:hover,
+.gta-mini-controls:focus-within {
+  opacity: 1;
+}
+.gta-mini-controls button {
+  min-height: 30px;
+  padding: 4px 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+  background: rgba(14, 18, 24, 0.72);
+  backdrop-filter: blur(6px);
+  color: #f0f4fa;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.gta-mini-controls button:hover,
+.gta-mini-controls button.active {
+  background: rgba(255, 255, 255, 0.94);
+  color: #11131a;
+}
+
+/* 到站停稳确认按钮 */
+.gta-arrive-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 4;
+}
+.gta-arrive-btn {
+  min-height: 50px;
+  padding: 10px 26px;
+  border-radius: 6px;
+  background: #f2b632;
+  color: #14171f;
+  font-size: 16px;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+/* 左下角：宽幅深色 GPS 跟随雷达 + 三色细状态条 */
+.gta-radar-wrap {
+  position: absolute;
+  left: 22px;
+  bottom: 20px;
+  width: 236px;
+  display: grid;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 2;
+}
+.gta-radar {
+  position: relative;
+  height: 146px;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62);
+  background: rgba(20, 24, 32, 0.88);
+}
+.gta-radar svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.gta-dist {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: rgba(10, 12, 16, 0.82);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.gta-bars {
+  display: grid;
+  grid-template-columns: 2fr 1.2fr 1fr;
+  gap: 3px;
+  padding: 2px;
+  background: rgba(10, 12, 16, 0.82);
+  border-radius: 2px;
+}
+.gta-bar {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.gta-bar i {
+  display: block;
+  height: 100%;
+  transition: width .12s linear;
+}
+.gta-bar i.green { background: #59d67a; }
+.gta-bar i.blue { background: #52b8ff; }
+.gta-bar i.gold { background: #f2b749; }
+
+/* 右下角：双行斜体地名水印 + 无框极简速度读数（位于右下角菜单栏正上方） */
+.gta-bottom-right {
+  position: absolute;
+  right: 26px;
+  bottom: 20px;
+  text-align: right;
+  pointer-events: none;
+  z-index: 2;
+}
+.gta-bottom-right.above-dock {
+  bottom: 94px;
+}
+.gta-regen-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(14, 18, 26, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #dce6f5;
+  font-size: 12px;
+  font-weight: 700;
+  margin-right: 4px;
+}
+.gta-regen-pill.charging {
+  background: rgba(16, 86, 56, 0.88);
+  border-color: #4ade80;
+  color: #bbf7d0;
+}
+.gta-speed-readout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 6px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+.gta-gear {
+  font-size: 13px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(12, 14, 20, 0.72);
+  color: #c5cedb;
+}
+.gta-gear.d { color: #67f09a; }
+.gta-gear.r { color: #ff6b7a; }
+.gta-speed-readout strong {
+  font-family: 'Arial Black', 'Impact', sans-serif;
+  font-size: 34px;
+  line-height: 1;
+  color: #ffffff;
+}
+.gta-speed-readout small {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.78);
+  letter-spacing: 0.8px;
+}
+.gta-district {
+  font-family: 'Georgia', 'Songti SC', 'SimSun', serif;
+  font-style: italic;
+  font-size: 24px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.15;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.95);
+}
+.gta-street {
+  font-family: 'Georgia', 'Songti SC', 'SimSun', serif;
+  font-style: italic;
+  font-size: 17px;
+  color: rgba(246, 238, 224, 0.92);
+  margin-top: 2px;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+}
+
+/* N 键全城可缩放/拖拽/按 POI 筛选大地图浮层 */
+.gta-map-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(8, 10, 16, 0.74);
+  backdrop-filter: blur(10px);
+}
+.gta-map-card {
+  width: min(1140px, 94vw);
+  max-height: 92dvh;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 6px;
+  background: rgba(16, 19, 28, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
+}
+.gta-map-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.gta-map-head strong {
+  display: block;
+  font-size: 17px;
+  color: #ffffff;
+}
+.gta-map-head span {
+  display: block;
+  font-size: 12.5px;
+  color: rgba(215, 224, 240, 0.78);
+  margin-top: 2px;
+}
+.gta-map-head-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.gta-map-tool, .gta-map-close {
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.gta-map-tool:hover, .gta-map-close:hover {
+  background: #f2b632;
+  color: #14171f;
+}
+.gta-map-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gta-map-filters button {
+  min-height: 30px;
+  padding: 3px 11px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(235, 240, 248, 0.85);
+}
+.gta-map-filters button.active,
+.gta-map-filters button:hover {
+  background: #2b8071;
+  color: #ffffff;
+}
+.gta-map-svg {
+  width: 100%;
+  height: min(68dvh, 620px);
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: block;
+  cursor: grab;
+}
+.gta-map-svg:active {
+  cursor: grabbing;
+}
+.gta-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: rgba(226, 232, 244, 0.85);
+}
+.gta-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gta-map-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.gta-map-tip {
+  margin-left: auto;
+  color: rgba(242, 182, 50, 0.92);
+  font-weight: 700;
+}
+
+/* ===== 网约车虚拟手机内容样式（搭配共用 VirtualPhoneShell） ===== */
+.tp-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 12px 13px;
+  display: grid;
+  gap: 8px;
+}
+.tp-card p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #5b697c;
+  line-height: 1.45;
+}
+.tp-listen-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tp-listen-row strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: #142030;
+}
+.tp-pill-btn {
+  min-height: 34px !important;
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  background: #e2e8f0 !important;
+  color: #334155 !important;
+  font-size: 12.5px !important;
+  box-shadow: none !important;
+}
+.tp-pill-btn.on {
+  background: #147d67 !important;
+  color: #ffffff !important;
+}
+.tp-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #475569;
+  padding: 0 2px;
+}
+.tp-link-btn {
+  min-height: auto !important;
+  padding: 3px 8px !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: #12685a !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+}
+.tp-notice {
+  background: #fff8e6;
+  border: 1px solid #f5d68a;
+  color: #7c5210;
+  border-radius: 10px;
+  padding: 9px 11px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.tp-order-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.tp-tag {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #e6f4f1;
+  color: #0f6858;
+  font-size: 11px;
+  font-weight: 800;
+}
+.tp-tag.dispatch {
+  background: #fef3c7;
+  color: #92400e;
+}
+.tp-dist {
+  font-size: 11.5px;
+  color: #64748b;
+  flex: 1;
+}
+.tp-fare {
+  font-size: 17px;
+  color: #12685a;
+}
+.tp-route {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: #1e293b;
+}
+.tp-route div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tp-route .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.tp-route .dot.pick { background: #16a34a; }
+.tp-route .dot.drop { background: #f59e0b; }
+.tp-order-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed #e2e8f0;
+}
+.tp-pax {
+  font-size: 12px;
+  color: #475569;
+}
+.tp-grab-btn {
+  min-height: 34px !important;
+  padding: 6px 14px !important;
+  border-radius: 8px !important;
+  background: #147d67 !important;
+  color: #ffffff !important;
+  font-size: 12.5px !important;
+  box-shadow: none !important;
+}
+.tp-grab-btn.full {
+  width: 100%;
+  min-height: 40px !important;
+}
+.tp-sec-btn {
+  min-height: 34px !important;
+  padding: 6px 12px !important;
+  border-radius: 8px !important;
+  background: #eef2f7 !important;
+  color: #1e293b !important;
+  font-size: 12.5px !important;
+  box-shadow: none !important;
+}
+.tp-quote {
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 12.5px !important;
+  color: #334155 !important;
+}
+.tp-status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  text-align: center;
+}
+.tp-stat {
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 7px 4px;
+}
+.tp-stat small {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+  justify-content: center;
+}
+.tp-stat strong {
+  font-size: 13px;
+  color: #1e293b;
+}
+.tp-stat strong.ok { color: #15803d; }
+.tp-stat strong.warn { color: #d97706; }
+.tp-trip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tp-empty {
+  text-align: center;
+  justify-items: center;
+  padding: 22px 14px;
+  color: #475569;
+}
+.tp-regen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #142030;
+}
+.tp-regen-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.tp-regen-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.tp-regen-grid button {
+  min-height: 36px !important;
+  padding: 4px !important;
+  border-radius: 8px !important;
+  background: #eef2f7 !important;
+  color: #334155 !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+.tp-regen-grid button.active {
+  background: #147d67 !important;
+  color: #ffffff !important;
+}
+.tp-mine-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  text-align: center;
+}
+.tp-mine-summary small {
+  display: block;
+  justify-content: center;
+  font-size: 11px;
+  color: #64748b;
+}
+.tp-mine-summary strong {
+  font-size: 14px;
+  color: #1e293b;
+}
+.tp-mine-summary strong.ok { color: #15803d; }
+.tp-mine-summary strong.warn { color: #dc2626; }
+.tp-review-badge {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.tp-review-badge.good { background: #dcfce7; color: #166534; }
+.tp-review-badge.bad { background: #fee2e2; color: #991b1b; }
+.tp-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tp-tags-row span {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #475569;
+}
+
+/* ===== 系统随机派单卡 / 行驶突发事件决策卡 / 好评差评回执 ===== */
+.taxi-dispatch-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 98px;
+  transform: translateX(-50%);
+  width: 390px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(15, 22, 34, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid #f2b632;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62);
+  color: #f4f7fb;
+  display: grid;
+  gap: 9px;
+  z-index: 22;
+}
+.td-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.td-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(242, 182, 50, 0.2);
+  color: #ffd56b;
+  font-size: 12px;
+  font-weight: 800;
+}
+.td-price {
+  font-size: 20px;
+  color: #5ee27a;
+}
+.td-route {
+  display: grid;
+  gap: 4px;
+  font-size: 13.5px;
+}
+.td-sub {
+  font-size: 12px;
+  color: #a8b8cc;
+}
+.td-actions {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px;
+}
+.td-skip {
+  min-height: 38px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #dbe4f0 !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+.td-accept {
+  min-height: 38px !important;
+  border-radius: 8px !important;
+  background: #f2b632 !important;
+  color: #14171f !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  box-shadow: none !important;
+}
+
+.taxi-event-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 12, 20, 0.56);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 28;
+}
+.taxi-event-card {
+  width: min(500px, 92vw);
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: rgba(17, 24, 36, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+  color: #f4f7fb;
+  display: grid;
+  gap: 12px;
+}
+.te-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.te-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(242, 182, 50, 0.22);
+  color: #ffd56b;
+  font-size: 12px;
+  font-weight: 800;
+}
+.te-badge.danger {
+  background: rgba(239, 68, 68, 0.26);
+  color: #ff9c9c;
+}
+.te-speaker {
+  font-size: 12.5px;
+  color: #9bb0c9;
+  font-weight: 600;
+}
+.taxi-event-card h3 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.35;
+}
+.te-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #cad6e6;
+}
+.te-options {
+  display: grid;
+  gap: 8px;
+}
+.te-opt {
+  min-height: 54px !important;
+  padding: 10px 14px !important;
+  border-radius: 10px !important;
+  justify-content: flex-start !important;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  color: #f4f7fb !important;
+  box-shadow: none !important;
+}
+.te-opt.primary {
+  background: rgba(20, 125, 103, 0.32) !important;
+  border-color: rgba(74, 222, 128, 0.5) !important;
+}
+.te-opt.danger {
+  background: rgba(185, 28, 28, 0.25) !important;
+  border-color: rgba(248, 113, 113, 0.45) !important;
+}
+.te-opt:hover {
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+.te-key {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.te-opt-text {
+  display: grid;
+  gap: 2px;
+}
+.te-opt-text strong {
+  font-size: 14px;
+}
+.te-opt-text small {
+  font-size: 12px;
+  color: #a8bbd1;
+  font-weight: 500;
+}
+
+.taxi-review-toast {
+  position: absolute;
+  left: 50%;
+  top: 76px;
+  transform: translateX(-50%);
+  width: min(460px, 88vw);
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(15, 58, 44, 0.94);
+  border: 1.5px solid #4ade80;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  color: #ecfdf5;
+  display: grid;
+  gap: 6px;
+  z-index: 24;
+}
+.taxi-review-toast.bad {
+  background: rgba(72, 22, 26, 0.94);
+  border-color: #f87171;
+  color: #fef2f2;
+}
+.tr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.tr-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffd56b;
+}
+.taxi-review-toast p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: inherit;
+}
+.tr-close {
+  justify-self: end;
+  min-height: 28px !important;
+  padding: 3px 10px !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
