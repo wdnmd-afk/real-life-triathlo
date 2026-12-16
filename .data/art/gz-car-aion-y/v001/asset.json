@@ -1,0 +1,109 @@
+{
+  "blender": "5.3.1",
+  "glb_bytes": 190900,
+  "triangles": 7040,
+  "meshes": 9,
+  "materials": [
+    "Accent orange",
+    "Alloy rim",
+    "Alloy rim dark",
+    "Blank license plate",
+    "BodyPaint",
+    "Cladding plastic",
+    "Floating roof black",
+    "Gloss pillar black",
+    "Satin silver",
+    "Tail bar LED",
+    "Tinted car glass",
+    "Tire rubber",
+    "Wing DRL LED"
+  ],
+  "width_length_height_m": [
+    2.16,
+    4.503,
+    1.6823
+  ],
+  "lowest_z_m": 0.00259,
+  "pivots_blender_world_m": {
+    "CarAionY": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "CamFirstPerson": {
+      "parent": "CarAionY",
+      "xyz": [
+        -0.38,
+        -0.14,
+        1.42
+      ]
+    },
+    "PlateFront": {
+      "parent": "CarAionY",
+      "xyz": [
+        0.0,
+        -2.238,
+        0.56
+      ]
+    },
+    "PlateRear": {
+      "parent": "CarAionY",
+      "xyz": [
+        0.0,
+        2.248,
+        0.62
+      ]
+    },
+    "Steer.FL": {
+      "parent": "CarAionY",
+      "xyz": [
+        -0.825,
+        -1.42,
+        0.355
+      ]
+    },
+    "Wheel.FL": {
+      "parent": "Steer.FL",
+      "xyz": [
+        -0.825,
+        -1.42,
+        0.355
+      ]
+    },
+    "Steer.FR": {
+      "parent": "CarAionY",
+      "xyz": [
+        0.825,
+        -1.42,
+        0.355
+      ]
+    },
+    "Wheel.FR": {
+      "parent": "Steer.FR",
+      "xyz": [
+        0.825,
+        -1.42,
+        0.355
+      ]
+    },
+    "Wheel.RL": {
+      "parent": "CarAionY",
+      "xyz": [
+        -0.825,
+        1.42,
+        0.355
+      ]
+    },
+    "Wheel.RR": {
+      "parent": "CarAionY",
+      "xyz": [
+        0.825,
+        1.42,
+        0.355
+      ]
+    }
+  }
+}

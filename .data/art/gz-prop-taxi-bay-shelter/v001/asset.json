@@ -1,0 +1,39 @@
+{
+  "asset_id": "gz-prop-taxi-bay-shelter",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 68132,
+  "triangles": 838,
+  "meshes": 2,
+  "materials": [
+    "BenchBrushedSteel",
+    "KioskScreenBorder",
+    "ShelterCharcoalMetal",
+    "ShelterFrostedGlass",
+    "TaxiBayGreenScreen"
+  ],
+  "width_length_height_m": [
+    4.7,
+    1.68,
+    2.58
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "TaxiBayShelter": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Sign": {
+      "parent": "TaxiBayShelter",
+      "xyz": [
+        2.28,
+        0.102,
+        1.5
+      ]
+    }
+  }
+}

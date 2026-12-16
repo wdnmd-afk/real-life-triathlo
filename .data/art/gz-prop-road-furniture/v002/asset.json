@@ -1,0 +1,68 @@
+{
+  "asset_id": "gz-prop-road-furniture",
+  "version": "v002",
+  "blender": "5.3.1",
+  "glb_bytes": 64552,
+  "triangles": 2052,
+  "meshes": 4,
+  "materials": [
+    "BougainvilleaMagenta",
+    "FenceBaseDark",
+    "FenceWhite",
+    "GraniteStone",
+    "LampBaseDark",
+    "LampHeadLED",
+    "LampPoleSilver",
+    "PlanterSandstone",
+    "ReflectorAmber",
+    "ShrubGreen"
+  ],
+  "width_length_height_m": [
+    7.18,
+    0.74,
+    6.8207
+  ],
+  "lowest_z_m": 0.0,
+  "sub_assets": {
+    "road-fence": {
+      "glb": "road-fence.glb",
+      "bytes": 24816,
+      "triangles": 548,
+      "dimensions_m": [
+        3.18,
+        1.07,
+        0.38
+      ]
+    },
+    "street-lamp": {
+      "glb": "street-lamp.glb",
+      "bytes": 14856,
+      "triangles": 404,
+      "dimensions_m": [
+        3.9,
+        6.82,
+        0.44
+      ]
+    },
+    "stone-bollard": {
+      "glb": "stone-bollard.glb",
+      "bytes": 10856,
+      "triangles": 532,
+      "dimensions_m": [
+        0.53,
+        0.67,
+        0.54
+      ]
+    },
+    "flower-planter": {
+      "glb": "flower-planter.glb",
+      "bytes": 15216,
+      "triangles": 568,
+      "dimensions_m": [
+        1.48,
+        1.11,
+        0.74
+      ]
+    }
+  }
+}

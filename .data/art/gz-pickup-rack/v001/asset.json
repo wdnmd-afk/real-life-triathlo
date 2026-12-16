@@ -1,0 +1,45 @@
+{
+  "blender": "5.3.1",
+  "glb_bytes": 81144,
+  "triangles": 2788,
+  "meshes": 1,
+  "materials": [
+    "Blank acrylic plate",
+    "Brushed steel tray",
+    "Brushed steel tube",
+    "Rubber foot",
+    "Steel bracket"
+  ],
+  "width_length_height_m": [
+    1.212,
+    0.465,
+    0.95
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "PickupRack": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "BagLeft": {
+      "parent": "PickupRack",
+      "xyz": [
+        -0.28,
+        0.0,
+        0.892
+      ]
+    },
+    "BagRight": {
+      "parent": "PickupRack",
+      "xyz": [
+        0.28,
+        0.0,
+        0.892
+      ]
+    }
+  }
+}

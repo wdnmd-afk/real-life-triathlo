@@ -1,0 +1,19 @@
+{
+  "asset_id": "gz-landmark-bridge-haizhu",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 89220,
+  "triangles": 1700,
+  "meshes": 1,
+  "materials": [
+    "HaizhuAsphalt",
+    "HaizhuBridgeStone",
+    "HaizhuTrussSteel"
+  ],
+  "width_length_height_m": [
+    28.1,
+    66.3,
+    15.7022
+  ],
+  "lowest_z_m": 0.0
+}

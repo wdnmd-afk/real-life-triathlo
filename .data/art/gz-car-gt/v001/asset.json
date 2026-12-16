@@ -1,0 +1,110 @@
+{
+  "asset_id": "gz-car-gt",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 147292,
+  "triangles": 4936,
+  "meshes": 9,
+  "materials": [
+    "AlloyRim",
+    "AlloyRimDark",
+    "BlankGreenPlate",
+    "BodyPaint",
+    "BrakeCaliper",
+    "CarTrimBlack",
+    "HeadlightLED",
+    "RoofDark",
+    "SatinChrome",
+    "TaillightLED",
+    "TintedCarGlass",
+    "TireRubber"
+  ],
+  "width_length_height_m": [
+    2.26,
+    4.7079,
+    1.3798
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "CarGt": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "CamFirstPerson": {
+      "parent": "CarGt",
+      "xyz": [
+        -0.38,
+        -0.1,
+        1.15
+      ]
+    },
+    "PlateFront": {
+      "parent": "CarGt",
+      "xyz": [
+        0.0,
+        -2.342,
+        0.44
+      ]
+    },
+    "PlateRear": {
+      "parent": "CarGt",
+      "xyz": [
+        0.0,
+        2.338,
+        0.54
+      ]
+    },
+    "Steer.FL": {
+      "parent": "CarGt",
+      "xyz": [
+        -0.86,
+        -1.44,
+        0.35
+      ]
+    },
+    "Wheel.FL": {
+      "parent": "Steer.FL",
+      "xyz": [
+        -0.86,
+        -1.44,
+        0.35
+      ]
+    },
+    "Steer.FR": {
+      "parent": "CarGt",
+      "xyz": [
+        0.86,
+        -1.44,
+        0.35
+      ]
+    },
+    "Wheel.FR": {
+      "parent": "Steer.FR",
+      "xyz": [
+        0.86,
+        -1.44,
+        0.35
+      ]
+    },
+    "Wheel.RL": {
+      "parent": "CarGt",
+      "xyz": [
+        -0.86,
+        1.44,
+        0.35
+      ]
+    },
+    "Wheel.RR": {
+      "parent": "CarGt",
+      "xyz": [
+        0.86,
+        1.44,
+        0.35
+      ]
+    }
+  }
+}

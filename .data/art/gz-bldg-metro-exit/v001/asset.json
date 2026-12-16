@@ -1,0 +1,39 @@
+{
+  "asset_id": "gz-bldg-metro-exit",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 142904,
+  "triangles": 2186,
+  "meshes": 2,
+  "materials": [
+    "MetroBrushedSteel",
+    "MetroCrimsonSign",
+    "MetroGraniteStep",
+    "MetroStairVoid",
+    "MetroTealGlass"
+  ],
+  "width_length_height_m": [
+    4.4,
+    9.495,
+    3.6506
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "BldgMetroExit": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Sign": {
+      "parent": "BldgMetroExit",
+      "xyz": [
+        0.0,
+        -4.52,
+        2.72
+      ]
+    }
+  }
+}

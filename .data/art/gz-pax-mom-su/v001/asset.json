@@ -1,0 +1,66 @@
+{
+  "asset_id": "gz-pax-mom-su",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 54588,
+  "triangles": 1976,
+  "meshes": 5,
+  "materials": [
+    "BagProp",
+    "EyesDark",
+    "Hair",
+    "InnerCloth",
+    "PantsCloth",
+    "Shoes",
+    "Skin",
+    "TopCloth"
+  ],
+  "width_length_height_m": [
+    0.6221,
+    0.2977,
+    1.5974
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "PaxMomSu": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Arm.L": {
+      "parent": "PaxMomSu",
+      "xyz": [
+        -0.16492,
+        0.0,
+        1.27907
+      ]
+    },
+    "Arm.R": {
+      "parent": "PaxMomSu",
+      "xyz": [
+        0.16492,
+        0.0,
+        1.27907
+      ]
+    },
+    "Leg.L": {
+      "parent": "PaxMomSu",
+      "xyz": [
+        -0.08438,
+        0.0,
+        0.83801
+      ]
+    },
+    "Leg.R": {
+      "parent": "PaxMomSu",
+      "xyz": [
+        0.08438,
+        0.0,
+        0.83801
+      ]
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "asset_id": "gz-street-props",
+  "version": "v002",
+  "blender": "5.3.1",
+  "glb_bytes": 83932,
+  "triangles": 1524,
+  "meshes": 4,
+  "materials": [
+    "AcBracketSteel",
+    "AcFanDark",
+    "AcUnitOffWhite",
+    "BarrierRed",
+    "ConeBaseBlack",
+    "ConeOrange",
+    "QilouPlaster",
+    "ReflectWhite"
+  ],
+  "width_length_height_m": [
+    3.96,
+    3.06,
+    3.94
+  ],
+  "lowest_z_m": 0.0,
+  "sub_assets": {
+    "ac-unit": {
+      "glb": "ac-unit.glb",
+      "bytes": 13036,
+      "triangles": 232,
+      "dimensions_m": [
+        0.84,
+        0.94,
+        0.38
+      ]
+    },
+    "water-barrier": {
+      "glb": "water-barrier.glb",
+      "bytes": 10320,
+      "triangles": 168,
+      "dimensions_m": [
+        1.48,
+        0.92,
+        0.44
+      ]
+    },
+    "traffic-cone": {
+      "glb": "traffic-cone.glb",
+      "bytes": 8668,
+      "triangles": 224,
+      "dimensions_m": [
+        0.36,
+        0.72,
+        0.36
+      ]
+    },
+    "qilou-arch": {
+      "glb": "qilou-arch.glb",
+      "bytes": 52620,
+      "triangles": 900,
+      "dimensions_m": [
+        3.96,
+        3.94,
+        3.06
+      ]
+    }
+  }
+}

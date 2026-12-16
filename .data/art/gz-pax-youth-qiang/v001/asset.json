@@ -1,0 +1,65 @@
+{
+  "asset_id": "gz-pax-youth-qiang",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 48964,
+  "triangles": 1796,
+  "meshes": 5,
+  "materials": [
+    "BagProp",
+    "EyesDark",
+    "Hair",
+    "PantsCloth",
+    "Shoes",
+    "Skin",
+    "TopCloth"
+  ],
+  "width_length_height_m": [
+    0.6665,
+    0.2791,
+    1.7212
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "PaxYouthQiang": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Arm.L": {
+      "parent": "PaxYouthQiang",
+      "xyz": [
+        -0.17706,
+        0.0,
+        1.37324
+      ]
+    },
+    "Arm.R": {
+      "parent": "PaxYouthQiang",
+      "xyz": [
+        0.17706,
+        0.0,
+        1.37324
+      ]
+    },
+    "Leg.L": {
+      "parent": "PaxYouthQiang",
+      "xyz": [
+        -0.09059,
+        0.0,
+        0.89971
+      ]
+    },
+    "Leg.R": {
+      "parent": "PaxYouthQiang",
+      "xyz": [
+        0.09059,
+        0.0,
+        0.89971
+      ]
+    }
+  }
+}

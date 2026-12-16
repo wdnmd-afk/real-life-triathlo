@@ -1,0 +1,53 @@
+{
+  "asset_id": "gz-helmet-rider",
+  "blender": "5.3.1",
+  "glb_bytes": 604656,
+  "triangles": 15984,
+  "meshes": 2,
+  "materials": [
+    "BucklePlastic",
+    "ChinPadLeather",
+    "ChinStrapWebbing",
+    "EPSLinerBlack",
+    "EarPadMesh",
+    "HelmetShellYellow",
+    "PivotCenterCap",
+    "PivotHardware",
+    "RubberTrim",
+    "VentFrameDark",
+    "VentHoneycomb",
+    "VisorSmokePC"
+  ],
+  "width_length_height_m": [
+    0.268,
+    0.3068,
+    0.2722
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "HelmetRider": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "HeadFitAnchor": {
+      "parent": "HelmetRider",
+      "xyz": [
+        0.0,
+        0.0,
+        0.15617
+      ]
+    },
+    "VisorPivot": {
+      "parent": "HelmetRider",
+      "xyz": [
+        0.0,
+        -0.012,
+        0.15217
+      ]
+    }
+  }
+}

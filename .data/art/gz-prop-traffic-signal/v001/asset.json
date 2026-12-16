@@ -1,0 +1,41 @@
+{
+  "asset_id": "gz-prop-traffic-signal",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 57304,
+  "triangles": 1418,
+  "meshes": 2,
+  "materials": [
+    "ControlBoxSilver",
+    "CountdownDarkScreen",
+    "SignalAmber",
+    "SignalGreen",
+    "SignalHousingBlack",
+    "SignalRed",
+    "SignalWhitePole"
+  ],
+  "width_length_height_m": [
+    4.9,
+    0.86,
+    6.24
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "TrafficSignal": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Countdown": {
+      "parent": "TrafficSignal",
+      "xyz": [
+        -2.15,
+        -0.246,
+        5.67
+      ]
+    }
+  }
+}

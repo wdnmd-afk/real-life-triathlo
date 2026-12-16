@@ -1,0 +1,24 @@
+{
+  "asset_id": "gz-npc-car-suv-luxury",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 39920,
+  "triangles": 1180,
+  "meshes": 1,
+  "materials": [
+    "BodyPaint",
+    "CarGlassDark",
+    "CarTrimDark",
+    "HeadlightLED",
+    "PlateBlank",
+    "RimAlloy",
+    "TaillightLED",
+    "TireRubber"
+  ],
+  "width_length_height_m": [
+    2.27,
+    4.895,
+    1.7501
+  ],
+  "lowest_z_m": 0.0
+}

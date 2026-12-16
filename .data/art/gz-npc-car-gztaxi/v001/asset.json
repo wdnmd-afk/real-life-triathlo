@@ -1,0 +1,26 @@
+{
+  "asset_id": "gz-npc-car-gztaxi",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 47684,
+  "triangles": 1348,
+  "meshes": 1,
+  "materials": [
+    "BodyPaint",
+    "CarGlassDark",
+    "CarTrimDark",
+    "HeadlightLED",
+    "PlateBlank",
+    "RimAlloy",
+    "TaillightLED",
+    "TaxiLowerSilver",
+    "TaxiRoofLamp",
+    "TireRubber"
+  ],
+  "width_length_height_m": [
+    2.09,
+    4.56,
+    1.6517
+  ],
+  "lowest_z_m": 0.0
+}

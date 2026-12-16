@@ -1,0 +1,75 @@
+{
+  "asset_id": "gz-char-female",
+  "blender": "5.3.1",
+  "glb_bytes": 1539628,
+  "triangles": 12612,
+  "meshes": 1,
+  "bones": [
+    "Hips",
+    "Spine",
+    "Chest",
+    "Neck",
+    "Head",
+    "Shoulder.L",
+    "UpperArm.L",
+    "LowerArm.L",
+    "Hand.L",
+    "Shoulder.R",
+    "UpperArm.R",
+    "LowerArm.R",
+    "Hand.R",
+    "UpperLeg.L",
+    "LowerLeg.L",
+    "Foot.L",
+    "UpperLeg.R",
+    "LowerLeg.R",
+    "Foot.R"
+  ],
+  "materials": [
+    "FemaleBodySkin",
+    "FemaleCargoNavyGray",
+    "FemaleFaceSkin",
+    "FemaleHairBlack",
+    "FemaleJacketCream",
+    "FemaleJacketGrayPanel",
+    "FemaleShoeLace",
+    "FemaleShoeMesh",
+    "FemaleShoeSole",
+    "FemaleTShirtIvory",
+    "HairTieDark",
+    "HoodCordGray",
+    "ZipperSatinSilver"
+  ],
+  "width_length_height_m": [
+    0.8607,
+    0.3295,
+    1.643
+  ],
+  "lowest_z_m": -0.0,
+  "pivots_blender_world_m": {
+    "CharFemale": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "HelmetSocket": {
+      "parent": "CharFemale",
+      "xyz": [
+        -0.0,
+        0.002,
+        1.55
+      ]
+    },
+    "HandProp.R": {
+      "parent": "CharFemale",
+      "xyz": [
+        0.398,
+        -0.018,
+        0.82
+      ]
+    }
+  }
+}

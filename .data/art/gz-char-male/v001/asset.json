@@ -1,0 +1,73 @@
+{
+  "asset_id": "gz-char-male",
+  "blender": "5.3.1",
+  "glb_bytes": 1539020,
+  "triangles": 11424,
+  "meshes": 2,
+  "bones": [
+    "Hips",
+    "Spine",
+    "Chest",
+    "Neck",
+    "Head",
+    "Shoulder.L",
+    "UpperArm.L",
+    "LowerArm.L",
+    "Hand.L",
+    "Shoulder.R",
+    "UpperArm.R",
+    "LowerArm.R",
+    "Hand.R",
+    "UpperLeg.L",
+    "LowerLeg.L",
+    "Foot.L",
+    "UpperLeg.R",
+    "LowerLeg.R",
+    "Foot.R"
+  ],
+  "materials": [
+    "MaleBodySkin",
+    "MaleCargoCharcoal",
+    "MaleFaceSkin",
+    "MaleHairBlack",
+    "MaleJacketCuff",
+    "MaleJacketGray",
+    "MaleShoeLace",
+    "MaleShoeMesh",
+    "MaleShoeSole",
+    "MaleTShirtWhite",
+    "ZipperGunmetal"
+  ],
+  "width_length_height_m": [
+    1.9021,
+    2.0,
+    2.754
+  ],
+  "lowest_z_m": -1.0,
+  "pivots_blender_world_m": {
+    "CharMale": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "HelmetSocket": {
+      "parent": "CharMale",
+      "xyz": [
+        -0.0,
+        0.002,
+        1.648
+      ]
+    },
+    "HandProp.R": {
+      "parent": "CharMale",
+      "xyz": [
+        0.352,
+        -0.018,
+        0.815
+      ]
+    }
+  }
+}

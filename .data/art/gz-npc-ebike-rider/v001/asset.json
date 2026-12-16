@@ -1,0 +1,37 @@
+{
+  "asset_id": "gz-npc-ebike-rider",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 54388,
+  "triangles": 1584,
+  "meshes": 1,
+  "materials": [
+    "EbikeDarkMetal",
+    "EbikeFrameMistBlue",
+    "EbikeHeadlight",
+    "EbikeTaillight",
+    "RiderHairBlack",
+    "RiderHelmetIceGray",
+    "RiderJacketTeal",
+    "RiderPantsCharcoal",
+    "RiderShoeWhite",
+    "RiderSkin",
+    "TireRubber"
+  ],
+  "width_length_height_m": [
+    0.62,
+    1.645,
+    1.5477
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "NpcEbikeRider": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  }
+}

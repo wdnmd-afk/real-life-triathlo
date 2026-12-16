@@ -1,0 +1,22 @@
+{
+  "asset_id": "gz-landmark-canton-tower",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 284076,
+  "triangles": 12684,
+  "meshes": 1,
+  "materials": [
+    "TowerBeaconRed",
+    "TowerCoreConcrete",
+    "TowerDeckGlass",
+    "TowerRingAccent",
+    "TowerSteelSilver",
+    "TowerStoneBase"
+  ],
+  "width_length_height_m": [
+    52.0,
+    52.0,
+    224.0
+  ],
+  "lowest_z_m": 0.0
+}

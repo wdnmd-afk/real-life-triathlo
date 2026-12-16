@@ -1,0 +1,21 @@
+{
+  "asset_id": "gz-landmark-bridge-liede",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 48296,
+  "triangles": 1328,
+  "meshes": 1,
+  "materials": [
+    "BridgeAsphalt",
+    "BridgePierConcrete",
+    "BridgeRailSilver",
+    "BridgeShellWhite",
+    "BridgeSteelCable"
+  ],
+  "width_length_height_m": [
+    38.6024,
+    134.0,
+    80.2748
+  ],
+  "lowest_z_m": 0.0
+}

@@ -1,0 +1,65 @@
+{
+  "asset_id": "gz-pax-office-chen",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 46800,
+  "triangles": 1512,
+  "meshes": 5,
+  "materials": [
+    "Accent",
+    "EyesDark",
+    "Hair",
+    "PantsCloth",
+    "Shoes",
+    "Skin",
+    "TopCloth"
+  ],
+  "width_length_height_m": [
+    0.7116,
+    0.4089,
+    1.7372
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "PaxOfficeChen": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Arm.L": {
+      "parent": "PaxOfficeChen",
+      "xyz": [
+        -0.19153,
+        0.0,
+        1.39765
+      ]
+    },
+    "Arm.R": {
+      "parent": "PaxOfficeChen",
+      "xyz": [
+        0.19153,
+        0.0,
+        1.39765
+      ]
+    },
+    "Leg.L": {
+      "parent": "PaxOfficeChen",
+      "xyz": [
+        -0.09835,
+        0.0,
+        0.91106
+      ]
+    },
+    "Leg.R": {
+      "parent": "PaxOfficeChen",
+      "xyz": [
+        0.09835,
+        0.0,
+        0.91106
+      ]
+    }
+  }
+}

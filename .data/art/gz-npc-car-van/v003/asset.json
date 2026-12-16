@@ -1,0 +1,23 @@
+{
+  "asset_id": "gz-npc-car-van",
+  "version": "v003",
+  "blender": "5.3.1",
+  "glb_bytes": 36220,
+  "triangles": 1168,
+  "meshes": 1,
+  "materials": [
+    "BodyPaint",
+    "CarGlassDark",
+    "HeadlightLED",
+    "RimAlloy",
+    "TaillightLED",
+    "TireRubber",
+    "VanBumperBlack"
+  ],
+  "width_length_height_m": [
+    2.07,
+    4.61,
+    2.012
+  ],
+  "lowest_z_m": 0.0
+}

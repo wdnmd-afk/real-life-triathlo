@@ -1,0 +1,24 @@
+{
+  "asset_id": "gz-npc-car-tesla",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 39912,
+  "triangles": 1152,
+  "meshes": 1,
+  "materials": [
+    "BodyPaint",
+    "CarGlassDark",
+    "CarTrimDark",
+    "HeadlightLED",
+    "PlateBlank",
+    "RimAeroDark",
+    "TaillightLED",
+    "TireRubber"
+  ],
+  "width_length_height_m": [
+    2.11,
+    4.57,
+    1.4313
+  ],
+  "lowest_z_m": 0.0
+}

@@ -1,0 +1,41 @@
+{
+  "blender": "5.3.1",
+  "trees": {
+    "banyan": {
+      "file": "tree-banyan.glb",
+      "glb_bytes": 25908,
+      "triangles": 1220,
+      "meshes": 1,
+      "width_length_height_m": [
+        7.775,
+        6.769,
+        8.66
+      ],
+      "lowest_z_m": -0.01761
+    },
+    "kapok": {
+      "file": "tree-kapok.glb",
+      "glb_bytes": 40720,
+      "triangles": 1944,
+      "meshes": 1,
+      "width_length_height_m": [
+        7.149,
+        7.252,
+        10.358
+      ],
+      "lowest_z_m": 0.0
+    },
+    "palm": {
+      "file": "tree-palm.glb",
+      "glb_bytes": 37120,
+      "triangles": 712,
+      "meshes": 1,
+      "width_length_height_m": [
+        5.228,
+        5.362,
+        10.642
+      ],
+      "lowest_z_m": 0.0
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "asset_id": "gz-pax-aunt-fang",
+  "version": "v002",
+  "blender": "5.3.1",
+  "glb_bytes": 61664,
+  "triangles": 2312,
+  "meshes": 5,
+  "materials": [
+    "EyesDark",
+    "Hair",
+    "InnerCloth",
+    "PantsCloth",
+    "Shoes",
+    "Skin",
+    "SoymilkCanvasBag",
+    "TopCloth"
+  ],
+  "width_length_height_m": [
+    0.6772,
+    0.2733,
+    1.5887
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "PaxAuntFang": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Arm.L": {
+      "parent": "PaxAuntFang",
+      "xyz": [
+        -0.17412,
+        0.0,
+        1.27059
+      ]
+    },
+    "Arm.R": {
+      "parent": "PaxAuntFang",
+      "xyz": [
+        0.17412,
+        0.0,
+        1.27059
+      ]
+    },
+    "Leg.L": {
+      "parent": "PaxAuntFang",
+      "xyz": [
+        -0.08941,
+        0.0,
+        0.82824
+      ]
+    },
+    "Leg.R": {
+      "parent": "PaxAuntFang",
+      "xyz": [
+        0.08941,
+        0.0,
+        0.82824
+      ]
+    }
+  }
+}

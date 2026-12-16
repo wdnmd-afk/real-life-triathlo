@@ -1,0 +1,39 @@
+{
+  "asset_id": "gz-bldg-village-gate",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 229384,
+  "triangles": 4070,
+  "meshes": 2,
+  "materials": [
+    "GateCreamStone",
+    "GateGraniteBase",
+    "GatePlaqueBlue",
+    "GatePlaqueTrim",
+    "LingnanJadeTile"
+  ],
+  "width_length_height_m": [
+    15.0,
+    2.55,
+    9.38
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "BldgVillageGate": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Sign": {
+      "parent": "BldgVillageGate",
+      "xyz": [
+        0.0,
+        -0.32,
+        6.1
+      ]
+    }
+  }
+}

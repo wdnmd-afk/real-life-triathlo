@@ -1,0 +1,41 @@
+{
+  "blender": "5.3.1",
+  "vehicles": {
+    "sedan": {
+      "file": "npc-sedan.glb",
+      "glb_bytes": 49684,
+      "triangles": 1416,
+      "meshes": 1,
+      "width_length_height_m": [
+        1.9,
+        4.585,
+        1.48
+      ],
+      "lowest_z_m": 0.0
+    },
+    "suv": {
+      "file": "npc-suv.glb",
+      "glb_bytes": 50104,
+      "triangles": 1424,
+      "meshes": 1,
+      "width_length_height_m": [
+        2.07,
+        4.88,
+        1.73
+      ],
+      "lowest_z_m": 0.0
+    },
+    "truck": {
+      "file": "npc-truck.glb",
+      "glb_bytes": 37764,
+      "triangles": 1144,
+      "meshes": 1,
+      "width_length_height_m": [
+        2.29,
+        6.23,
+        2.37
+      ],
+      "lowest_z_m": 0.0
+    }
+  }
+}

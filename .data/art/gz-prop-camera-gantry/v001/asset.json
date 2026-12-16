@@ -1,0 +1,42 @@
+{
+  "asset_id": "gz-prop-camera-gantry",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 108520,
+  "triangles": 2902,
+  "meshes": 2,
+  "materials": [
+    "BaseConcrete",
+    "CameraDarkMetal",
+    "CameraLensGlass",
+    "CameraShellWhite",
+    "GalvanizedSteel",
+    "GantrySignBlue",
+    "GantrySignBorder",
+    "StrobeLedMatrix"
+  ],
+  "width_length_height_m": [
+    9.7447,
+    1.1824,
+    7.0451
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "CameraGantry": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Sign": {
+      "parent": "CameraGantry",
+      "xyz": [
+        0.0,
+        -0.468,
+        5.18
+      ]
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "asset_id": "gz-prop-ev-supercharger",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 53668,
+  "triangles": 1268,
+  "meshes": 1,
+  "materials": [
+    "BollardYellow",
+    "CanopySteelWhite",
+    "ChargerCableBlack",
+    "ChargerEmeraldGreen",
+    "ChargerScreenDark",
+    "ChargerWhite",
+    "ConcretePad"
+  ],
+  "width_length_height_m": [
+    4.65,
+    2.4015,
+    3.2329
+  ],
+  "lowest_z_m": 0.0,
+  "sub_assets": {}
+}

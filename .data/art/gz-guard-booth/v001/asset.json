@@ -1,0 +1,23 @@
+{
+  "blender": "5.3.1",
+  "glb_bytes": 50528,
+  "triangles": 1292,
+  "meshes": 1,
+  "materials": [
+    "Aluminium window frame",
+    "Booth blue-grey steel",
+    "Booth dark plinth",
+    "Booth interior wall",
+    "Booth warm off-white",
+    "Booth window glass",
+    "Canton red plastic stool",
+    "Guard desk wood",
+    "Interior ceiling light"
+  ],
+  "width_length_height_m": [
+    4.087,
+    2.6,
+    2.7002
+  ],
+  "lowest_z_m": -0.00024
+}

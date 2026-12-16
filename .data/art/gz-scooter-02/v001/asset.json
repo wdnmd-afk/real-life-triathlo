@@ -1,0 +1,144 @@
+{
+  "blender": "5.3.1",
+  "glb_bytes": 1393584,
+  "triangles": 57898,
+  "near_glb_bytes": 645392,
+  "near_triangles": 20763,
+  "near_lowest_z_m": -8e-05,
+  "near_pivots": [
+    "CargoBox",
+    "Foot.L",
+    "Foot.R",
+    "FrontWheel",
+    "Grip.L",
+    "Grip.R",
+    "Lid",
+    "RearWheel",
+    "Scooter02",
+    "Seat",
+    "Stand",
+    "Steering"
+  ],
+  "meshes": 7,
+  "materials": [
+    "Aluminium",
+    "Amber reflector",
+    "Basalt metallic",
+    "Daylight LED",
+    "Graphite satin",
+    "Gunmetal",
+    "Mirror",
+    "Moulded plastic",
+    "Reflective tape",
+    "Rubber",
+    "Seat vinyl",
+    "Stop lens",
+    "Tinted lens",
+    "Woven tape",
+    "Yellow oxford"
+  ],
+  "width_length_height_m": [
+    0.8084,
+    1.8411,
+    1.2675
+  ],
+  "lowest_z_m": -0.00058,
+  "pivots_blender_world_m": {
+    "Scooter02": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "CargoBox": {
+      "parent": "Scooter02",
+      "xyz": [
+        0.0,
+        0.741,
+        0.702
+      ]
+    },
+    "Lid": {
+      "parent": "CargoBox",
+      "xyz": [
+        0.0,
+        0.969,
+        1.037
+      ]
+    },
+    "Foot.L": {
+      "parent": "Scooter02",
+      "xyz": [
+        0.108,
+        -0.123,
+        0.245
+      ]
+    },
+    "Foot.R": {
+      "parent": "Scooter02",
+      "xyz": [
+        -0.108,
+        -0.123,
+        0.245
+      ]
+    },
+    "RearWheel": {
+      "parent": "Scooter02",
+      "xyz": [
+        0.0,
+        0.63,
+        0.23
+      ]
+    },
+    "Seat": {
+      "parent": "Scooter02",
+      "xyz": [
+        0.0,
+        0.17,
+        0.75
+      ]
+    },
+    "Stand": {
+      "parent": "Scooter02",
+      "xyz": [
+        0.0,
+        0.275,
+        0.164
+      ]
+    },
+    "Steering": {
+      "parent": "Scooter02",
+      "xyz": [
+        0.0,
+        -0.448,
+        0.91
+      ]
+    },
+    "FrontWheel": {
+      "parent": "Steering",
+      "xyz": [
+        0.0,
+        -0.63,
+        0.23
+      ]
+    },
+    "Grip.L": {
+      "parent": "Steering",
+      "xyz": [
+        0.284,
+        -0.42152,
+        1.02482
+      ]
+    },
+    "Grip.R": {
+      "parent": "Steering",
+      "xyz": [
+        -0.284,
+        -0.42152,
+        1.02482
+      ]
+    }
+  }
+}

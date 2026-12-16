@@ -1,0 +1,132 @@
+{
+  "asset_id": "gz-home-201-room",
+  "blender": "5.3.1",
+  "glb_bytes": 1029556,
+  "triangles": 6128,
+  "meshes": 8,
+  "materials": [
+    "AluminumFrame",
+    "BathroomMirror",
+    "BedQuiltFabric",
+    "BedSheetGray",
+    "CeilingLedWarm",
+    "CeilingOffWhite",
+    "CeramicWhite",
+    "ChargerCordBlack",
+    "ChromeSteel",
+    "FloorMarbleTile",
+    "FridgeDarkSeam",
+    "FridgeSilver",
+    "FrostedGlass",
+    "KeyBrassSteel",
+    "PhoneBodyDark",
+    "PhoneScreenDark",
+    "PillowLinen",
+    "SkirtingGray",
+    "SocketWhite",
+    "TowelDarkGray",
+    "TowelWarmBeige",
+    "WallCreamPaint",
+    "WalnutWood",
+    "WarmOakWood",
+    "WetAreaWhiteTile",
+    "WindowClearGlass"
+  ],
+  "width_length_height_m": [
+    4.38,
+    5.28,
+    3.07
+  ],
+  "lowest_z_m": -0.1,
+  "floor_walkable_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "Home201Room": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "DoorExitAnchor": {
+      "parent": "Home201Room",
+      "xyz": [
+        -0.22,
+        -2.62,
+        0.0
+      ]
+    },
+    "Interact_BathroomDoor": {
+      "parent": "Home201Room",
+      "xyz": [
+        1.48,
+        -1.35,
+        0.0
+      ]
+    },
+    "Interact_Bed": {
+      "parent": "Home201Room",
+      "xyz": [
+        -1.42,
+        -0.45,
+        0.0
+      ]
+    },
+    "Interact_DeskPhone": {
+      "parent": "Home201Room",
+      "xyz": [
+        1.7,
+        0.92,
+        0.0
+      ]
+    },
+    "Interact_ExitDoor": {
+      "parent": "Home201Room",
+      "xyz": [
+        -0.22,
+        -2.5,
+        0.0
+      ]
+    },
+    "Interact_Fridge": {
+      "parent": "Home201Room",
+      "xyz": [
+        1.71,
+        -0.35,
+        0.0
+      ]
+    },
+    "Interact_KeyHook": {
+      "parent": "Home201Room",
+      "xyz": [
+        -1.12,
+        -2.48,
+        1.56
+      ]
+    },
+    "Interact_Washbasin": {
+      "parent": "Home201Room",
+      "xyz": [
+        0.62,
+        -2.26,
+        0.0
+      ]
+    },
+    "RoomShell": {
+      "parent": "Home201Room",
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "SpawnPoint": {
+      "parent": "Home201Room",
+      "xyz": [
+        -0.1,
+        0.35,
+        0.0
+      ]
+    }
+  }
+}

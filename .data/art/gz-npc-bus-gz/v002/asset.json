@@ -1,0 +1,25 @@
+{
+  "asset_id": "gz-npc-bus-gz",
+  "version": "v002",
+  "blender": "5.3.1",
+  "glb_bytes": 46280,
+  "triangles": 1300,
+  "meshes": 1,
+  "materials": [
+    "BodyPaint",
+    "BusMiddleWhite",
+    "BusRoofAcWhite",
+    "CarGlassDark",
+    "CarTrimDark",
+    "HeadlightLED",
+    "RimAlloy",
+    "TaillightLED",
+    "TireRubber"
+  ],
+  "width_length_height_m": [
+    3.1,
+    9.61,
+    3.0292
+  ],
+  "lowest_z_m": 0.0
+}

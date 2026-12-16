@@ -1,0 +1,22 @@
+{
+  "blender": "5.3.1",
+  "glb_bytes": 129812,
+  "triangles": 2548,
+  "meshes": 1,
+  "materials": [
+    "Brushed silver",
+    "Canopy warm LED",
+    "Cubby acrylic window",
+    "Cubby warm backing",
+    "Kiosk dark screen",
+    "Locker charcoal steel",
+    "Locker off-white",
+    "Locker warm yellow"
+  ],
+  "width_length_height_m": [
+    3.5,
+    1.2002,
+    2.3173
+  ],
+  "lowest_z_m": 0.0
+}

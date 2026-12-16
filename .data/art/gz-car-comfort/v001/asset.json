@@ -1,0 +1,109 @@
+{
+  "asset_id": "gz-car-comfort",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 157988,
+  "triangles": 5840,
+  "meshes": 9,
+  "materials": [
+    "AlloyRim",
+    "AlloyRimDark",
+    "BlankGreenPlate",
+    "BodyPaint",
+    "BrakeCaliper",
+    "CarTrimBlack",
+    "HeadlightLED",
+    "SatinChrome",
+    "TaillightLED",
+    "TintedCarGlass",
+    "TireRubber"
+  ],
+  "width_length_height_m": [
+    2.24,
+    4.8779,
+    1.4899
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "CarComfort": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "CamFirstPerson": {
+      "parent": "CarComfort",
+      "xyz": [
+        -0.38,
+        -0.1,
+        1.25
+      ]
+    },
+    "PlateFront": {
+      "parent": "CarComfort",
+      "xyz": [
+        0.0,
+        -2.432,
+        0.47
+      ]
+    },
+    "PlateRear": {
+      "parent": "CarComfort",
+      "xyz": [
+        0.0,
+        2.418,
+        0.58
+      ]
+    },
+    "Steer.FL": {
+      "parent": "CarComfort",
+      "xyz": [
+        -0.85,
+        -1.48,
+        0.35
+      ]
+    },
+    "Wheel.FL": {
+      "parent": "Steer.FL",
+      "xyz": [
+        -0.85,
+        -1.48,
+        0.35
+      ]
+    },
+    "Steer.FR": {
+      "parent": "CarComfort",
+      "xyz": [
+        0.85,
+        -1.48,
+        0.35
+      ]
+    },
+    "Wheel.FR": {
+      "parent": "Steer.FR",
+      "xyz": [
+        0.85,
+        -1.48,
+        0.35
+      ]
+    },
+    "Wheel.RL": {
+      "parent": "CarComfort",
+      "xyz": [
+        -0.85,
+        1.48,
+        0.35
+      ]
+    },
+    "Wheel.RR": {
+      "parent": "CarComfort",
+      "xyz": [
+        0.85,
+        1.48,
+        0.35
+      ]
+    }
+  }
+}

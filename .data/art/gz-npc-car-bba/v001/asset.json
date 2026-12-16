@@ -1,0 +1,24 @@
+{
+  "asset_id": "gz-npc-car-bba",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 45824,
+  "triangles": 1292,
+  "meshes": 1,
+  "materials": [
+    "BodyPaint",
+    "CarChrome",
+    "CarGlassDark",
+    "CarTrimDark",
+    "HeadlightLED",
+    "RimAlloy",
+    "TaillightLED",
+    "TireRubber"
+  ],
+  "width_length_height_m": [
+    2.13,
+    4.755,
+    1.4714
+  ],
+  "lowest_z_m": 0.0
+}

@@ -1,0 +1,66 @@
+{
+  "asset_id": "gz-pax-lady-lin",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 55676,
+  "triangles": 1936,
+  "meshes": 5,
+  "materials": [
+    "BagProp",
+    "EyesDark",
+    "Hair",
+    "InnerCloth",
+    "PantsCloth",
+    "Shoes",
+    "Skin",
+    "TopCloth"
+  ],
+  "width_length_height_m": [
+    0.6295,
+    0.2829,
+    1.6209
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "PaxLadyLin": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Arm.L": {
+      "parent": "PaxLadyLin",
+      "xyz": [
+        -0.16694,
+        0.0,
+        1.29476
+      ]
+    },
+    "Arm.R": {
+      "parent": "PaxLadyLin",
+      "xyz": [
+        0.16694,
+        0.0,
+        1.29476
+      ]
+    },
+    "Leg.L": {
+      "parent": "PaxLadyLin",
+      "xyz": [
+        -0.08541,
+        0.0,
+        0.84829
+      ]
+    },
+    "Leg.R": {
+      "parent": "PaxLadyLin",
+      "xyz": [
+        0.08541,
+        0.0,
+        0.84829
+      ]
+    }
+  }
+}

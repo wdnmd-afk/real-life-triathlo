@@ -1,0 +1,28 @@
+{
+  "asset_id": "gz-npc-pedestrian",
+  "version": "v001",
+  "blender": "5.3.1",
+  "width_length_height_m": [
+    0.68,
+    0.28,
+    1.73
+  ],
+  "lowest_z_m": 0.0,
+  "variants": {
+    "npc-ped-01": {
+      "glb": "npc-ped-01.glb",
+      "bytes": 44588,
+      "triangles": 1692
+    },
+    "npc-ped-02": {
+      "glb": "npc-ped-02.glb",
+      "bytes": 52008,
+      "triangles": 1856
+    },
+    "npc-ped-03": {
+      "glb": "npc-ped-03.glb",
+      "bytes": 44576,
+      "triangles": 1692
+    }
+  }
+}

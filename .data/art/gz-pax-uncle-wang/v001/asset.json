@@ -1,0 +1,65 @@
+{
+  "asset_id": "gz-pax-uncle-wang",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 50520,
+  "triangles": 1780,
+  "meshes": 5,
+  "materials": [
+    "BagProp",
+    "EyesDark",
+    "Hair",
+    "PantsCloth",
+    "Shoes",
+    "Skin",
+    "TopCloth"
+  ],
+  "width_length_height_m": [
+    0.6718,
+    0.2696,
+    1.6523
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "PaxUncleWang": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Arm.L": {
+      "parent": "PaxUncleWang",
+      "xyz": [
+        -0.16998,
+        0.0,
+        1.31831
+      ]
+    },
+    "Arm.R": {
+      "parent": "PaxUncleWang",
+      "xyz": [
+        0.16998,
+        0.0,
+        1.31831
+      ]
+    },
+    "Leg.L": {
+      "parent": "PaxUncleWang",
+      "xyz": [
+        -0.08696,
+        0.0,
+        0.86372
+      ]
+    },
+    "Leg.R": {
+      "parent": "PaxUncleWang",
+      "xyz": [
+        0.08696,
+        0.0,
+        0.86372
+      ]
+    }
+  }
+}

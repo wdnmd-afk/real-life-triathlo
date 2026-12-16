@@ -1,0 +1,102 @@
+{
+  "asset_id": "gz-home-201-stair",
+  "blender": "5.3.1",
+  "glb_bytes": 1468064,
+  "triangles": 4308,
+  "meshes": 2,
+  "materials": [
+    "AwningStripeCanvas",
+    "BrushedStainless",
+    "CeilingLedWarm",
+    "ConcreteParkingYard",
+    "DrainGrateDark",
+    "LampRimWhite",
+    "StairWallWhite",
+    "TerrazzoGray",
+    "UnitDoorGlass",
+    "UnitDoorStainless",
+    "WainscotBeigeTile",
+    "YardWallSmallTile"
+  ],
+  "width_length_height_m": [
+    5.04,
+    10.17,
+    5.1
+  ],
+  "lowest_z_m": -0.29002,
+  "ground_walkable_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "Home201Stair": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "HomeOutdoorAnchor": {
+      "parent": "Home201Stair",
+      "xyz": [
+        0.55,
+        -4.95,
+        0.0
+      ]
+    },
+    "ParkingBay.01": {
+      "parent": "Home201Stair",
+      "xyz": [
+        -0.25,
+        -5.8,
+        0.0
+      ]
+    },
+    "ParkingBay.02": {
+      "parent": "Home201Stair",
+      "xyz": [
+        0.75,
+        -5.8,
+        0.0
+      ]
+    },
+    "StairMidLandingAnchor": {
+      "parent": "Home201Stair",
+      "xyz": [
+        0.0,
+        2.0,
+        1.44
+      ]
+    },
+    "StairStructure": {
+      "parent": "Home201Stair",
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "StairTop201Anchor": {
+      "parent": "Home201Stair",
+      "xyz": [
+        -0.78,
+        -1.6,
+        2.88
+      ]
+    },
+    "UnitDoorAnchor": {
+      "parent": "Home201Stair",
+      "xyz": [
+        0.55,
+        -3.8,
+        0.0
+      ]
+    },
+    "UnitDoorLeaf": {
+      "parent": "Home201Stair",
+      "xyz": [
+        0.45,
+        -3.45,
+        0.0
+      ]
+    }
+  }
+}

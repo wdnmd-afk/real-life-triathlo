@@ -1,0 +1,36 @@
+{
+  "blender": "5.3.1",
+  "glb_bytes": 43672,
+  "triangles": 2124,
+  "meshes": 2,
+  "materials": [
+    "Blank ticket paper",
+    "Ticket shadow backing",
+    "Warm white film",
+    "Warm white film folded"
+  ],
+  "width_length_height_m": [
+    0.2864,
+    0.2389,
+    0.3476
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "SoupBag": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Ticket": {
+      "parent": "SoupBag",
+      "xyz": [
+        0.0,
+        -0.116,
+        0.104
+      ]
+    }
+  }
+}

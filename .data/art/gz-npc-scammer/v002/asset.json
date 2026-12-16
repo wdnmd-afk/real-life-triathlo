@@ -1,0 +1,65 @@
+{
+  "asset_id": "gz-npc-scammer",
+  "version": "v002",
+  "blender": "5.3.1",
+  "glb_bytes": 47804,
+  "triangles": 1708,
+  "meshes": 5,
+  "materials": [
+    "Accent",
+    "BaseballCap",
+    "EyesDark",
+    "PantsCloth",
+    "Shoes",
+    "Skin",
+    "TopCloth"
+  ],
+  "width_length_height_m": [
+    0.6672,
+    0.2756,
+    1.7056
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "NpcScammer": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Arm.L": {
+      "parent": "NpcScammer",
+      "xyz": [
+        -0.18826,
+        0.0,
+        1.37382
+      ]
+    },
+    "Arm.R": {
+      "parent": "NpcScammer",
+      "xyz": [
+        0.18826,
+        0.0,
+        1.37382
+      ]
+    },
+    "Leg.L": {
+      "parent": "NpcScammer",
+      "xyz": [
+        -0.09668,
+        0.0,
+        0.89553
+      ]
+    },
+    "Leg.R": {
+      "parent": "NpcScammer",
+      "xyz": [
+        0.09668,
+        0.0,
+        0.89553
+      ]
+    }
+  }
+}

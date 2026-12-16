@@ -1,0 +1,48 @@
+{
+  "asset_id": "gz-bldg-mall-tianhe",
+  "version": "v001",
+  "blender": "5.3.1",
+  "glb_bytes": 42988,
+  "triangles": 460,
+  "meshes": 3,
+  "materials": [
+    "MallBlankBillboard",
+    "MallCurtainGlass",
+    "MallMullionDark",
+    "MallSilverAlu",
+    "MallWarmLobby",
+    "MallWarmStone"
+  ],
+  "width_length_height_m": [
+    27.6,
+    33.5,
+    22.6
+  ],
+  "lowest_z_m": 0.0,
+  "pivots_blender_world_m": {
+    "BldgMallTianhe": {
+      "parent": null,
+      "xyz": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "SignLeft": {
+      "parent": "BldgMallTianhe",
+      "xyz": [
+        -9.4,
+        -9.96,
+        12.6
+      ]
+    },
+    "SignRight": {
+      "parent": "BldgMallTianhe",
+      "xyz": [
+        9.4,
+        -9.96,
+        12.6
+      ]
+    }
+  }
+}
