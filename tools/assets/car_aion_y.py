@@ -294,10 +294,11 @@ extruded_car_section('CabinGlass', [
     (2.14,  1.00, 1.05, 1.08, 0.80, 0.79, 0.76),   # 倾斜后尾窗
 ], glass_tint, root, bevel_w=0.032, bevel_segs=2)
 
-# 两侧黑色 B/C 柱窗框纵筋（增强玻璃分窗真实感）
+# 两侧黑色 B/C 柱窗框（紧贴侧窗斜度，不突兀外露）
 for sx in (-1, 1):
-    for py, pz_top in [(0.12, 1.55), (1.06, 1.55)]:
-        box(f'Pillar_{sx}_{py}', (sx * 0.795, py, 1.29), (0.045, 0.11, 0.50), pillar_gloss, radius=0.008, parent=root, steps=1)
+    for py in (0.12, 1.06):
+        p_ob = box(f'Pillar_{sx}_{py}', (sx * 0.785, py, 1.31), (0.04, 0.11, 0.48), pillar_gloss, radius=0.008, parent=root, steps=1)
+        p_ob.rotation_euler.y = -sx * 0.20
 
 # 4. 黑色悬浮式车顶盖（严丝合缝盖住温室顶缘，带尾翼与鲨鱼鳍天线）
 extruded_car_section('FloatingRoof', [
@@ -309,16 +310,15 @@ extruded_car_section('FloatingRoof', [
 box('RearSpoiler', (0.0, 2.04, 1.53), (1.38, 0.24, 0.055), roof_black, radius=0.015, parent=root, steps=2, tilt_x=0.14)
 box('SharkFin', (0.0, 1.38, 1.645), (0.038, 0.18, 0.055), roof_black, radius=0.010, parent=root, steps=1, tilt_x=-0.16)
 
-# 5. 嵌入式前格栅 + Aion Y 标志性“天使之翼”LED 日行灯（紧贴车鼻不悬空突出）
+# 5. 嵌入式前格栅 + Aion Y 标志性“天使之翼”LED 日行灯（灯芯居前清晰发光，紧贴车鼻不外飘）
 box('FrontGrille', (0.0, -2.21, 0.44), (1.16, 0.08, 0.15), pillar_gloss, radius=0.016, parent=root, steps=1)
 box('FrontOrangeLip', (0.0, -2.23, 0.34), (0.94, 0.05, 0.035), trim_orange, radius=0.008, parent=root, steps=1)
 for sx in (-1, 1):
-    # 黑色灯腔底座紧贴前保险杠转角
-    box(f'HeadHousing_{sx}', (sx * 0.62, -2.14, 0.80), (0.36, 0.14, 0.11), pillar_gloss, radius=0.018, parent=root, steps=1, tilt_z=-sx * 0.16)
-    box(f'HeadLightMain_{sx}', (sx * 0.62, -2.17, 0.81), (0.32, 0.08, 0.075), drl_led, radius=0.012, parent=root, steps=1, tilt_z=-sx * 0.16)
-    # 垂翼双羽灯爪（贴合前脸两侧斜度）
-    box(f'WingDrlOuter_{sx}', (sx * 0.75, -2.11, 0.66), (0.052, 0.09, 0.24), drl_led, radius=0.010, parent=root, steps=1, tilt_z=-sx * 0.12)
-    box(f'WingDrlInner_{sx}', (sx * 0.66, -2.15, 0.65), (0.044, 0.07, 0.17), drl_led, radius=0.008, parent=root, steps=1, tilt_z=-sx * 0.10)
+    # 嵌入式黑色灯腔 + 居前清晰可见的白色眉灯与标志性双垂翼 LED
+    box(f'HeadHousing_{sx}', (sx * 0.58, -2.14, 0.76), (0.34, 0.10, 0.10), pillar_gloss, radius=0.014, parent=root, steps=1, tilt_z=-sx * 0.10)
+    box(f'HeadLightMain_{sx}', (sx * 0.58, -2.195, 0.765), (0.30, 0.045, 0.068), drl_led, radius=0.010, parent=root, steps=1, tilt_z=-sx * 0.10)
+    box(f'WingDrlOuter_{sx}', (sx * 0.70, -2.192, 0.63), (0.046, 0.045, 0.22), drl_led, radius=0.008, parent=root, steps=1, tilt_z=-sx * 0.10)
+    box(f'WingDrlInner_{sx}', (sx * 0.62, -2.196, 0.635), (0.038, 0.040, 0.15), drl_led, radius=0.007, parent=root, steps=1, tilt_z=-sx * 0.08)
 
     # 双侧流线外后视镜
     box(f'MirrorArm_{sx}', (sx * 0.90, -0.78, 1.08), (0.14, 0.05, 0.045), pillar_gloss, radius=0.008, parent=root, steps=1)
