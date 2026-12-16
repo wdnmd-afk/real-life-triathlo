@@ -2,8 +2,12 @@ import { mkdirSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type { DeliveryRequestBody } from '../shared/delivery'
 import type { Game } from '../shared/game'
+import type { ShopRequestBody } from '../shared/shop'
+import { advanceDelivery, ensureRiderDaily } from './delivery'
 import { advance, fresh } from './rules'
+import { advanceShop, ensurePlayerAssets } from './shop'
 
 export function gameApi(directory: string) {
   mkdirSync(directory, { recursive: true })
@@ -12,41 +16,112 @@ export function gameApi(directory: string) {
   db.prepare('INSERT OR IGNORE INTO save VALUES (1, 0, ?)').run(JSON.stringify(fresh()))
   const select = db.prepare('SELECT state FROM save WHERE id = 1')
   const update = db.prepare('UPDATE save SET version = ?, state = ? WHERE id = 1 AND version = ?')
-  const read = (): Game => JSON.parse(select.get()!.state as string)
+  const read = (): Game => {
+    const parsed = JSON.parse(select.get()!.state as string) as Game
+    ensureRiderDaily(parsed)
+    ensurePlayerAssets(parsed)
+    return parsed
+  }
 
-  async function handle(req: IncomingMessage, res: ServerResponse) {
+  function sendJson(res: ServerResponse, status: number, value: unknown) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
-    function send(status: number, value: unknown) {
-      res.statusCode = status
-      res.end(JSON.stringify(value))
+    res.statusCode = status
+    res.end(JSON.stringify(value))
+  }
+
+  async function readBody(req: IncomingMessage, maxBytes: number): Promise<string | null> {
+    let raw = ''
+    for await (const chunk of req.setEncoding('utf8')) {
+      raw += chunk
+      if (raw.length > maxBytes) return null
     }
+    return raw
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse) {
     try {
-      if (req.method === 'GET') return send(200, read())
-      if (req.method !== 'POST') return send(405, null)
-      if (req.headers['content-type'] !== 'application/json') return send(415, null)
-      let raw = ''
-      for await (const chunk of req.setEncoding('utf8')) {
-        raw += chunk
-        if (raw.length > 1024) return send(413, null)
-      }
+      if (req.method === 'GET') return sendJson(res, 200, read())
+      if (req.method !== 'POST') return sendJson(res, 405, null)
+      if (req.headers['content-type'] !== 'application/json') return sendJson(res, 415, null)
+      const raw = await readBody(req, 1024)
+      if (raw === null) return sendJson(res, 413, null)
       let input
-      try { input = JSON.parse(raw) } catch { return send(400, null) }
-      if (typeof input?.action !== 'string' || !Number.isSafeInteger(input.version)) return send(400, null)
+      try { input = JSON.parse(raw) } catch { return sendJson(res, 400, null) }
+      if (typeof input?.action !== 'string' || !Number.isSafeInteger(input.version)) return sendJson(res, 400, null)
       const current = read()
-      if (current.version !== input.version) return send(409, current)
+      if (current.version !== input.version) return sendJson(res, 409, current)
       const next = advance(current, input.action)
-      if (!next) return send(422, null)
+      if (!next) return sendJson(res, 422, null)
 
       // 收据和余额同属一份小存档，条件更新只允许一个请求消耗当前版本。
       next.version++
       const result = update.run(next.version, JSON.stringify(next), input.version)
-      if (!result.changes) return send(409, read())
-      send(200, next)
+      if (!result.changes) return sendJson(res, 409, read())
+      sendJson(res, 200, next)
     } catch (error) {
       console.error('存档读写失败', error)
-      send(500, null)
+      sendJson(res, 500, null)
     }
   }
-  return { handle, close: () => db.close() }
+
+  /** 外卖班次结构化动作接口（复用同一份 SQLite 与 version 乐观锁） */
+  async function handleDelivery(req: IncomingMessage, res: ServerResponse) {
+    try {
+      if (req.method !== 'POST') return sendJson(res, 405, { error: '仅支持 POST' })
+      if (req.headers['content-type'] !== 'application/json') return sendJson(res, 415, { error: '需 JSON 请求体' })
+      const raw = await readBody(req, 16384)
+      if (raw === null) return sendJson(res, 413, { error: '请求体过大' })
+      let input: DeliveryRequestBody
+      try { input = JSON.parse(raw) } catch { return sendJson(res, 400, { error: 'JSON 格式无效' }) }
+      if (!Number.isSafeInteger(input?.version) || typeof input?.opId !== 'string' || typeof input?.action?.type !== 'string') {
+        return sendJson(res, 400, { error: '缺少必要参数' })
+      }
+      const current = read()
+      if (current.version !== input.version) return sendJson(res, 409, { game: current, error: '进度有变化，已取回最新存档。' })
+
+      const outcome = advanceDelivery(current, input.action, input.opId)
+      if (!outcome.ok) return sendJson(res, 422, { game: current, error: outcome.error || '当前无法执行此操作。' })
+      if (outcome.duplicate) return sendJson(res, 200, { game: outcome.game })
+
+      outcome.game.version++
+      const result = update.run(outcome.game.version, JSON.stringify(outcome.game), input.version)
+      if (!result.changes) return sendJson(res, 409, { game: read(), error: '并发更新冲突，已取回最新存档。' })
+      sendJson(res, 200, { game: outcome.game })
+    } catch (error) {
+      console.error('外卖存档写入失败', error)
+      sendJson(res, 500, { error: '服务端异常' })
+    }
+  }
+
+  /** 首页商店购车/买房/装备与切换接口（复用同一份 SQLite 与 version 乐观锁） */
+  async function handleShop(req: IncomingMessage, res: ServerResponse) {
+    try {
+      if (req.method !== 'POST') return sendJson(res, 405, { error: '仅支持 POST' })
+      if (req.headers['content-type'] !== 'application/json') return sendJson(res, 415, { error: '需 JSON 请求体' })
+      const raw = await readBody(req, 4096)
+      if (raw === null) return sendJson(res, 413, { error: '请求体过大' })
+      let input: ShopRequestBody
+      try { input = JSON.parse(raw) } catch { return sendJson(res, 400, { error: 'JSON 格式无效' }) }
+      if (!Number.isSafeInteger(input?.version) || typeof input?.opId !== 'string' || typeof input?.action?.type !== 'string') {
+        return sendJson(res, 400, { error: '缺少必要参数' })
+      }
+      const current = read()
+      if (current.version !== input.version) return sendJson(res, 409, { game: current, error: '存档有变化，已同步最新余额，请确认后再购买。' })
+
+      const outcome = advanceShop(current, input.action, input.opId)
+      if (!outcome.ok) return sendJson(res, 422, { game: current, error: outcome.error || '当前无法完成购买。' })
+      if (outcome.duplicate) return sendJson(res, 200, { game: outcome.game })
+
+      outcome.game.version++
+      const result = update.run(outcome.game.version, JSON.stringify(outcome.game), input.version)
+      if (!result.changes) return sendJson(res, 409, { game: read(), error: '并发冲突，已取回最新状态。' })
+      sendJson(res, 200, { game: outcome.game, notice: outcome.notice })
+    } catch (error) {
+      console.error('商店写入失败', error)
+      sendJson(res, 500, { error: '服务端异常' })
+    }
+  }
+
+  return { handle, handleDelivery, handleShop, close: () => db.close() }
 }

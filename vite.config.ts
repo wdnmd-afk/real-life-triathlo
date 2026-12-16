@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { gameApi } from './server/api'
+import { artApi } from './server/artApi'
 
 export default defineConfig({
   root: 'client',
@@ -15,7 +16,11 @@ export default defineConfig({
     name: 'local-game',
     configureServer(server) {
       const api = gameApi(resolve('.data'))
+      const art = artApi(resolve('.data/art'), resolve('client/public/models'))
       server.middlewares.use('/api/game', api.handle)
+      server.middlewares.use('/api/delivery', api.handleDelivery)
+      server.middlewares.use('/api/shop', api.handleShop)
+      server.middlewares.use('/api/art', art.handle)
       server.httpServer?.once('close', api.close)
     },
   }],

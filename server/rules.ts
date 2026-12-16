@@ -1,11 +1,16 @@
 import { jobs, living, rent, slots, week } from '../shared/game'
 import type { Action, Game, Job } from '../shared/game'
+import { createDeliveryShift, ensureRiderDaily } from './delivery'
+import { ensurePlayerAssets } from './shop'
 
 export function fresh(version = 0): Game {
-  return {
-    version, day: 0, slot: 0, shifts: 0, phase: 'home',
+  const g: Game = {
+    version, schemaVersion: 2, day: 0, slot: 0, shifts: 0, phase: 'home',
     stool: 'south_gate.tree', cash: 180, debt: 0, ledger: [],
   }
+  ensureRiderDaily(g)
+  ensurePlayerAssets(g)
+  return g
 }
 
 function pay(g: Game, job: Job, bonus: boolean, note: string) {
@@ -13,26 +18,30 @@ function pay(g: Game, job: Job, bonus: boolean, note: string) {
   const amount = rule.gross - rule.cost + (bonus ? rule.bonus : 0)
   g.cash += amount
   g.shifts++
-  g.ledger.push({ day: g.day, slot: g.slot, job, label: rule.name, amount, note })
+  g.lastReceipt = undefined
+  g.ledger.push({ day: g.day, slot: g.slot, job, kind: 'shift', label: rule.name, amount, note })
   // 先保留本班收据，确认后再推进时段，避免晚班结算被日结覆盖。
   g.phase = 'receipt'
   return g
 }
 
 function closeDay(g: Game) {
-  function debit(label: string, amount: number) {
-    g.ledger.push({ day: g.day, slot: g.slot, label, amount: -amount })
+  function debit(label: string, amount: number, kind: 'living' | 'rent') {
+    g.ledger.push({ day: g.day, slot: g.slot, kind, label, amount: -amount })
     g.cash -= amount
   }
-  debit('一日开销', living)
+  debit('一日开销', living, 'living')
   if (g.day === week.length - 1) {
-    debit('槐安里 · 房租', rent)
+    debit('槐安里 · 房租', rent, 'rent')
     g.phase = 'end'
   } else {
     g.day++
     g.shifts = 0
     g.slot = 0
     g.phase = 'home'
+    g.delivery = undefined
+    g.lastReceipt = undefined
+    ensureRiderDaily(g)
   }
   // 首周缺口记为欠款，现金不足时仍可继续接班。
   if (g.cash < 0) {
@@ -45,6 +54,23 @@ function closeDay(g: Game) {
 // 状态来自数据库，前端只传动作。未出现在当前阶段的操作不写入存档。
 export function advance(g: Game, action: Action): Game | null {
   if (action === 'reset') return fresh(g.version)
+  ensureRiderDaily(g)
+  if (action === 'return_home') {
+    if (g.phase === 'home') return g
+    if (g.phase === 'end') return null
+    if (g.phase === 'receipt') {
+      g.lastReceipt = undefined
+      if (g.riderDaily?.suspendedToday || g.slot === slots.length - 1) return closeDay(g)
+      g.slot++
+      g.phase = 'home'
+      return g
+    }
+    // 从任意进行中的职业返回主页：保留已入账现金、账本、体力与每日限额，不额外发薪或绕开限制
+    g.delivery = undefined
+    g.lastReceipt = undefined
+    g.phase = 'home'
+    return g
+  }
   switch (g.phase) {
     case 'home':
       if (action === 'sleep') return closeDay(g)
@@ -54,10 +80,17 @@ export function advance(g: Game, action: Action): Game | null {
       }
       if (g.shifts >= 2) return null
       if (action === 'taxi') g.phase = 'pickup'
-      else if (action === 'rider') g.phase = 'kitchen'
+      else if (action === 'rider') {
+        if (g.riderDaily?.impoundedToday || g.riderDaily?.suspendedToday) return null
+        g.delivery = createDeliveryShift(g)
+        g.phase = 'delivery'
+      }
       else if (action === 'guard') g.phase = 'patrol'
       else return null
       return g
+    case 'delivery':
+      // 外卖班次内动作统一由 POST /api/delivery 处理，不经旧单动作通道
+      return null
     case 'pickup':
       if (action !== 'arrive') return null
       g.phase = 'hospital'
@@ -92,7 +125,9 @@ export function advance(g: Game, action: Action): Game | null {
         ? '交班本：红凳在榕树下，等车有阴凉。' : '交班本：红凳在蓝棚下，下雨也能坐。')
     case 'receipt':
       if (action !== 'next') return null
-      if (g.slot === slots.length - 1) return closeDay(g)
+      g.lastReceipt = undefined
+      // 重伤整日停工或晚班结束时进入日结
+      if (g.riderDaily?.suspendedToday || g.slot === slots.length - 1) return closeDay(g)
       g.slot++
       g.phase = 'home'
       return g

@@ -25,5 +25,10 @@ export function useGame() {
       busy.value = false
     }
   }
-  return { game, busy, error, send }
+  function applyGame(next: Game) {
+    game.value = next
+    error.value = ''
+  }
+
+  return { game, busy, error, send, applyGame }
 }

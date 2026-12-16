@@ -109,24 +109,204 @@ p { margin-top: 6px; color: var(--muted); line-height: 1.55; }
 .rest button { padding: 5px 10px; min-height: 44px; background: transparent; }
 .ticket { animation: paper .35s ease-out; }
 @keyframes paper { from { opacity: 0; translate: 0 14px; } }
-dialog {
-  color: var(--ink);
-  background: var(--paper);
-  border: 0;
-  border-top: 7px solid var(--sun);
-  width: min(92%, 450px);
-  max-height: 85dvh;
-  border-radius: 7px;
-  padding: 28px;
+dialog.gz-menu-dialog {
+  position: fixed;
+  color: #f8f5ff;
+  background: linear-gradient(160deg, rgba(20, 13, 42, 0.96) 0%, rgba(11, 8, 25, 0.97) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  width: min(92vw, 440px);
+  max-height: 84dvh;
+  border-radius: 20px;
+  padding: 24px 26px 22px;
+  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.78), 0 0 42px rgba(72, 229, 255, 0.12);
+  overflow: hidden;
 }
-dialog::backdrop { background: #092e38b0; }
-dialog h2 { margin: 0 40px 20px 0; }
-dialog p { color: #365558; margin-bottom: 15px; }
-dialog button:not(.dismiss) { width: 100%; margin-top: 10px; }
-.dismiss { position: absolute; top: 17px; right: 12px; color: var(--ink); background: transparent; }
-.row { display: flex; justify-content: space-between; padding: 12px 0; gap: 12px; border-bottom: 1px dashed #98a6a0; }
-.total { font-weight: bold; border: none; }
+dialog.gz-menu-dialog::backdrop {
+  background: rgba(6, 4, 16, 0.68);
+  backdrop-filter: blur(8px);
+}
+.gz-dialog-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ff9e44 0%, #f472b6 50%, #48e5ff 100%);
+}
+.gz-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+dialog.gz-menu-dialog h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff;
+}
+dialog.gz-menu-dialog button.gz-dialog-close {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #d8d0ec;
+  box-shadow: none;
+}
+dialog.gz-menu-dialog button.gz-dialog-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.gz-dialog-sub {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: #b8abcf;
+}
+.gz-dialog-desc {
+  margin: 4px 0 18px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #d8d0ec;
+}
+.gz-dialog-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+dialog.gz-menu-dialog button.gz-menu-btn {
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: none;
+  transition: transform 0.15s ease, filter 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+dialog.gz-menu-dialog button.gz-menu-btn.primary {
+  background: linear-gradient(102deg, #ff9e44 0%, #f96272 70%, #e056fd 100%);
+  color: #160c18;
+  border-color: rgba(255, 212, 148, 0.55);
+}
+dialog.gz-menu-dialog button.gz-menu-btn.primary:hover:not(:disabled) {
+  background: linear-gradient(102deg, #ffae5c 0%, #ff7382 70%, #e879f9 100%);
+  color: #120814;
+  transform: translateY(-1px);
+}
+dialog.gz-menu-dialog button.gz-menu-btn.cyan {
+  background: rgba(72, 229, 255, 0.14);
+  border-color: rgba(72, 229, 255, 0.48);
+  color: #7eeeff;
+}
+dialog.gz-menu-dialog button.gz-menu-btn.cyan:hover:not(:disabled) {
+  background: rgba(72, 229, 255, 0.24);
+  border-color: #48e5ff;
+  color: #fff;
+  transform: translateY(-1px);
+}
+dialog.gz-menu-dialog button.gz-menu-btn.ghost {
+  background: rgba(255, 255, 255, 0.06);
+  color: #eef2ff;
+}
+dialog.gz-menu-dialog button.gz-menu-btn.ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+dialog.gz-menu-dialog button.gz-menu-btn.danger {
+  background: linear-gradient(100deg, #dc2626, #be123c);
+  border-color: rgba(251, 113, 133, 0.5);
+  color: #fff;
+}
+dialog.gz-menu-dialog button.gz-menu-btn.danger:hover:not(:disabled) {
+  background: linear-gradient(100deg, #ef4444, #e11d48);
+  color: #fff;
+}
+.gz-dialog-divider {
+  height: 1px;
+  margin: 16px 0 10px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+}
+dialog.gz-menu-dialog button.gz-menu-subtle-danger {
+  width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: rgba(251, 113, 133, 0.72);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+}
+dialog.gz-menu-dialog button.gz-menu-subtle-danger:hover {
+  background: rgba(225, 29, 72, 0.14);
+  border-color: rgba(251, 113, 133, 0.34);
+  color: #fda4af;
+}
+.gz-ledger-list {
+  max-height: 44dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.gz-ledger-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 13px;
+}
+.gz-ledger-item small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #a99bc4;
+}
+.gz-ledger-foot {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 4px 14px;
+  font-size: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+dialog.gz-menu-dialog .pos { color: #7ef7b4; }
+dialog.gz-menu-dialog .neg { color: #ff6b8b; }
 .notice { position: fixed; z-index: 5; inset: 0; background: #103739eb; display: grid; place-content: center; gap: 16px; }
+.corner-menu-fab {
+  position: fixed;
+  right: 20px;
+  bottom: 162px;
+  z-index: 4;
+  min-height: 42px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: linear-gradient(120deg, rgba(20, 13, 42, 0.92), rgba(14, 18, 38, 0.92));
+  border: 1px solid rgba(72, 229, 255, 0.45);
+  color: #eef8ff;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+}
+.corner-menu-fab:hover:not(:disabled) {
+  background: rgba(34, 22, 66, 0.96);
+  border-color: #48e5ff;
+  color: #fff;
+}
 @media (max-width: 1050px) {
   .strip { padding: 14px 3%; gap: 12px; min-height: 116px; }
   .roles button { gap: 7px; font-size: 16px; padding: 10px 8px; }
