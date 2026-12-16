@@ -1,0 +1,2782 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UI 视觉样板间 · 跑完这单就回家（手作岭南实物风）</title>
+  <style>
+    /* =========================================================
+       《跑完这单就回家》手作岭南实物视觉系统
+       核心原则：
+       1. 彻底告别暗灰毛玻璃、1px白线、霓虹渐变、SaaS数据面板
+       2. 回归原作基因：松烟青绿(#133c40) × 暖米纸(#fbf5e6) × 招牌蛋黄(#f4c44e) × 印章朱红(#c93e32)
+       3. 实底不虚、粗墨线框、硬边偏移投影、真实生活物件原型
+       ========================================================= */
+    :root {
+      --ink: #13393d;          /* 主墨色：松烟深青绿（替代死黑与暗灰） */
+      --ink-deep: #0b2427;     /* 硬投影与深底 */
+      --ink-mid: #27585d;      /* 次深青绿 */
+      --paper: #fbf5e6;        /* 主纸色：暖米纸 */
+      --paper-2: #f1e7cf;      /* 旧卡纸 / 辅助底 */
+      --paper-kraft: #e4d4b2;  /* 牛皮纸档案袋 */
+      --sun: #f5c547;          /* 外卖箱 / 招牌暖黄 */
+      --sun-deep: #c99217;
+      --red: #c93e32;          /* 红塑胶凳 / 印章朱红 */
+      --jade: #1e7a5e;         /* 广州路牌 / 粤A绿 */
+      --navy: #26496b;         /* 物业藏青 */
+      --muted: #5a6f71;        /* 纸面辅字 */
+
+      --font-ui: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
+      --font-serif: 'Source Han Serif SC', 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+
+      --bd: 2.5px solid var(--ink);
+      --bd-thin: 1.5px solid var(--ink);
+      --sh: 5px 5px 0 var(--ink-deep);
+      --sh-sm: 3px 3px 0 var(--ink-deep);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--ink-deep);
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+
+    button { font: inherit; cursor: pointer; user-select: none; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* 轻微印刷纸纹（不糊画面） */
+    .paper-grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0.035;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 140 140' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* ==================== 顶部样板间导航条（改用广式招牌墨绿纸感） ==================== */
+    .studio {
+      display: grid;
+      grid-template-rows: 48px 1fr;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .studio-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 18px;
+      background: var(--ink);
+      border-bottom: 3px solid var(--sun);
+      color: var(--paper);
+      z-index: 50;
+    }
+
+    .studio-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 900;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    .studio-logo span.badge {
+      padding: 2px 8px;
+      background: var(--sun);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 900;
+      transform: skew(-6deg);
+    }
+
+    .studio-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .studio-nav button {
+      padding: 6px 12px;
+      border: 1.5px solid transparent;
+      border-radius: 3px;
+      background: transparent;
+      color: #cbe0dc;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .studio-nav button:hover { color: var(--paper); background: rgba(255, 249, 229, 0.1); }
+    .studio-nav button.active {
+      background: var(--paper);
+      color: var(--ink);
+      border-color: var(--ink-deep);
+      box-shadow: 2px 2px 0 var(--ink-deep);
+    }
+
+    .studio-tip {
+      font-size: 11.5px;
+      color: #a8c7c2;
+      white-space: nowrap;
+    }
+
+    .stage-host {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    .scene {
+      position: absolute;
+      inset: 0;
+      display: none;
+      overflow: hidden;
+    }
+    .scene.active { display: block; }
+
+    /* 通用实景底图 */
+    .photo-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+    }
+    .photo-bg.dim { filter: brightness(0.55) saturate(0.92); }
+    .photo-bg.soft { filter: brightness(0.46) contrast(1.04) blur(1.5px); transform: scale(1.02); }
+
+    /* 子切换条：实体卡纸标签，非黑灰药丸 */
+    .sub-strip {
+      position: absolute;
+      top: 16px;
+      left: 24px;
+      right: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 25;
+      pointer-events: none;
+    }
+    .sub-tabs {
+      display: inline-flex;
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .sub-tabs button {
+      padding: 7px 14px;
+      border: 2px solid var(--ink);
+      border-radius: 3px;
+      background: var(--paper-2);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 800;
+      box-shadow: 3px 3px 0 var(--ink-deep);
+      transition: transform 0.08s, box-shadow 0.08s, background 0.1s;
+    }
+    .sub-tabs button:hover { background: var(--paper); }
+    .sub-tabs button.active {
+      background: var(--sun);
+      transform: translate(1px, 1px);
+      box-shadow: 2px 2px 0 var(--ink-deep);
+    }
+
+    .sub-tag {
+      pointer-events: auto;
+      padding: 6px 12px;
+      background: var(--ink);
+      color: var(--paper);
+      border: 2px solid var(--paper);
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.35);
+    }
+
+    /* 通用实体按压按钮 */
+    .btn-solid {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 10px 18px;
+      border: var(--bd);
+      border-radius: 3px;
+      background: var(--paper);
+      color: var(--ink);
+      font-weight: 800;
+      font-size: 14px;
+      box-shadow: var(--sh-sm);
+      transition: transform 0.08s, box-shadow 0.08s, background 0.1s;
+    }
+    .btn-solid:hover:not(:disabled) { background: var(--sun); }
+    .btn-solid:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink-deep); }
+    .btn-solid.sun { background: var(--sun); color: var(--ink); }
+    .btn-solid.sun:hover:not(:disabled) { background: #ffd45e; }
+    .btn-solid.ink { background: var(--ink); color: var(--paper); }
+    .btn-solid.ink:hover:not(:disabled) { background: var(--ink-mid); }
+    .btn-solid.jade { background: var(--jade); color: var(--paper); }
+    .btn-solid.red { background: var(--red); color: var(--paper); }
+
+    /* =========================================================
+       场景 1：首页主菜单（保留原结构，升级光学高光与材质细节 CSS）
+       ========================================================= */
+    .home-wrap { position: relative; width: 100%; height: 100%; background: #0b0e11; }
+    .home-scrim {
+      position: absolute; inset: 0; pointer-events: none;
+      background:
+        linear-gradient(96deg, rgba(8, 10, 14, 0.82) 0%, rgba(10, 13, 18, 0.48) 32%, rgba(10, 13, 18, 0.04) 58%, rgba(8, 10, 14, 0.22) 100%),
+        linear-gradient(180deg, rgba(8, 10, 14, 0.56) 0%, transparent 18%, transparent 80%, rgba(8, 10, 14, 0.72) 100%);
+    }
+
+    /* 顶部极简光学玻璃状态栏（无霓虹发光） */
+    .home-topbar {
+      position: absolute;
+      top: 20px; left: 40px; right: 40px;
+      display: flex; align-items: center; justify-content: space-between;
+      z-index: 12;
+    }
+    .top-cluster { display: flex; align-items: center; gap: 10px; }
+    .hud-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 14px;
+      background: rgba(14, 17, 21, 0.58);
+      backdrop-filter: blur(14px) saturate(130%);
+      border: 1px solid rgba(255, 245, 228, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 248, 234, 0.14), 0 6px 18px rgba(0, 0, 0, 0.28);
+      border-radius: 6px;
+      color: #f3ede0;
+      font-size: 13px; font-weight: 600;
+    }
+    .hud-pill b.green { color: #6ee7b7; font-family: var(--font-mono); }
+    .hud-pill b.amber { color: #f6c453; font-family: var(--font-mono); }
+    .shift-pip { display: inline-flex; gap: 4px; }
+    .shift-pip i { width: 7px; height: 7px; border-radius: 99px; background: rgba(255, 245, 228, 0.22); display: block; }
+    .shift-pip i.on { background: #f6c453; box-shadow: 0 0 8px rgba(246, 196, 83, 0.55); }
+
+    .hud-menu-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 7px 15px;
+      background: rgba(18, 22, 27, 0.72);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 245, 228, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 248, 234, 0.18), 0 6px 18px rgba(0, 0, 0, 0.34);
+      border-radius: 6px;
+      color: #f7f2e8; font-size: 13px; font-weight: 700;
+      transition: background 0.16s, border-color 0.16s, transform 0.12s;
+    }
+    .hud-menu-btn:hover {
+      background: rgba(34, 41, 48, 0.88);
+      border-color: rgba(246, 196, 83, 0.65);
+      transform: translateY(-1px);
+    }
+
+    /* 左侧保留原 HomeHub 阶梯主菜单布局，升级为拉丝暗金属 + 鼠标跟随光学高光 */
+    .home-left {
+      position: absolute;
+      left: 56px; top: 53%; transform: translateY(-50%);
+      width: 408px; z-index: 12;
+      display: flex; flex-direction: column; gap: 24px;
+    }
+
+    .home-loc-tag {
+      display: inline-flex; align-items: center; gap: 9px;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.16em;
+      color: rgba(246, 196, 83, 0.92);
+    }
+    .home-loc-tag::before {
+      content: ''; width: 22px; height: 1.5px; background: #f6c453;
+    }
+
+    .home-h1 {
+      margin: 8px 0 10px;
+      font-size: 54px; font-weight: 900; line-height: 1.06;
+      color: #fbf6eb;
+      letter-spacing: 0.04em;
+      text-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+    }
+    .home-sub {
+      margin: 0;
+      font-size: 14px; line-height: 1.68;
+      color: rgba(242, 235, 222, 0.82);
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.72);
+    }
+
+    .home-menu-stack {
+      display: flex; flex-direction: column; gap: 11px;
+    }
+
+    /* 保留原四枚长条按钮形态，升级为高级光学边沿 + 鼠标跟随聚光 */
+    .lux-btn {
+      --mx: 50%; --my: 50%;
+      position: relative;
+      overflow: hidden;
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%;
+      padding: 15px 20px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 245, 228, 0.14);
+      background:
+        radial-gradient(220px circle at var(--mx) var(--my), rgba(255, 232, 188, 0.11), transparent 70%),
+        linear-gradient(180deg, rgba(24, 28, 34, 0.74) 0%, rgba(14, 17, 21, 0.82) 100%);
+      backdrop-filter: blur(18px) saturate(135%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 248, 235, 0.18),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+        0 10px 26px rgba(0, 0, 0, 0.38);
+      color: #f7f2e8;
+      text-align: left;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, box-shadow 0.22s, background 0.22s;
+    }
+    /* 左侧极细光刃指示条（hover 亮起） */
+    .lux-btn::before {
+      content: '';
+      position: absolute; left: 0; top: 18%; bottom: 18%; width: 2.5px;
+      border-radius: 0 2px 2px 0;
+      background: rgba(255, 245, 228, 0.28);
+      transition: top 0.22s ease, bottom 0.22s ease, background 0.22s ease;
+    }
+    .lux-btn:hover {
+      transform: translateX(8px);
+      border-color: rgba(255, 236, 200, 0.38);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 250, 240, 0.3),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+        0 16px 36px rgba(0, 0, 0, 0.52);
+    }
+    .lux-btn:hover::before {
+      top: 10%; bottom: 10%;
+      background: #f6c453;
+    }
+    .lux-btn:active { transform: translateX(6px) translateY(1px); }
+
+    /* 主按钮：阳极氧化暖落日金（克制高级，不刺眼无紫粉渐变） */
+    .lux-btn.hero {
+      border-color: rgba(255, 232, 180, 0.52);
+      background:
+        radial-gradient(240px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.26), transparent 65%),
+        linear-gradient(135deg, #f3bd4f 0%, #df9425 56%, #c9761c 100%);
+      color: #19120a;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 251, 238, 0.7),
+        inset 0 -2px 0 rgba(112, 56, 8, 0.45),
+        0 14px 34px rgba(210, 126, 28, 0.34),
+        0 6px 14px rgba(0, 0, 0, 0.4);
+    }
+    .lux-btn.hero::before { background: rgba(25, 18, 10, 0.38); }
+    .lux-btn.hero:hover {
+      transform: translateX(10px);
+      border-color: rgba(255, 245, 214, 0.82);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 253, 245, 0.85),
+        inset 0 -2px 0 rgba(112, 56, 8, 0.45),
+        0 18px 42px rgba(224, 140, 34, 0.46),
+        0 8px 18px rgba(0, 0, 0, 0.45);
+    }
+    .lux-btn.hero:hover::before { background: #19120a; }
+
+    .lux-btn strong { display: block; font-size: 19px; font-weight: 800; letter-spacing: 0.04em; }
+    .lux-btn.hero strong { font-size: 21px; font-weight: 900; }
+    .lux-btn small { display: block; margin-top: 3px; font-size: 12px; color: rgba(242, 235, 222, 0.66); font-weight: 500; }
+    .lux-btn.hero small { color: rgba(25, 18, 10, 0.78); font-weight: 600; }
+    .lux-btn .go {
+      font-family: var(--font-mono); font-size: 17px; opacity: 0.55;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+    .lux-btn:hover .go { transform: translateX(4px); opacity: 1; }
+
+    /* 广式双线门牌暂停弹窗 */
+    .modal-backdrop {
+      position: absolute; inset: 0;
+      background: rgba(11, 36, 39, 0.62);
+      display: none; align-items: center; justify-content: center;
+      z-index: 40;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .plate-dialog {
+      width: 410px;
+      background: var(--paper);
+      border: 3px solid var(--ink);
+      border-radius: 4px;
+      box-shadow: 8px 8px 0 var(--ink-deep);
+      overflow: hidden;
+      animation: popIn 0.14s ease-out;
+    }
+    .plate-dialog-head {
+      padding: 14px 18px;
+      background: var(--jade);
+      color: var(--paper);
+      border-bottom: 3px solid var(--ink);
+      display: flex; align-items: center; justify-content: space-between;
+      position: relative;
+    }
+    .plate-dialog-head::after {
+      content: ''; position: absolute; inset: 4px;
+      border: 1.5px solid rgba(251, 245, 230, 0.55); pointer-events: none;
+    }
+    .plate-dialog-head strong { font-size: 17px; letter-spacing: 0.08em; }
+    .plate-dialog-head span { font-size: 12px; font-family: var(--font-mono); opacity: 0.9; }
+    .plate-dialog-body {
+      padding: 18px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .plate-info-line {
+      display: flex; justify-content: space-between;
+      padding: 9px 12px;
+      background: var(--paper-2);
+      border: 1.5px dashed var(--ink);
+      font-size: 13px; font-weight: 700;
+    }
+
+    /* =========================================================
+       场景 2：故事情节与对话交互（暖纸手作漫画分镜，0% AI黑灰框！）
+       ========================================================= */
+    .story-stage { position: relative; width: 100%; height: 100%; background: var(--ink-deep); }
+    .story-scrim {
+      position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(180deg, rgba(11, 36, 39, 0.35) 0%, rgba(11, 36, 39, 0.1) 45%, rgba(11, 36, 39, 0.65) 100%);
+    }
+
+    /* 2A：暖米纸粗墨框对话台 + 右侧错落硬卡回应 */
+    .comic-dlg-layout {
+      position: absolute;
+      left: 50%; bottom: 34px;
+      transform: translateX(-50%);
+      width: min(1040px, calc(100vw - 72px));
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) 340px;
+      gap: 24px;
+      align-items: end;
+      z-index: 15;
+    }
+
+    .comic-box {
+      position: relative;
+      background: var(--paper);
+      color: var(--ink);
+      border: 3px solid var(--ink);
+      border-radius: 4px;
+      box-shadow: 7px 7px 0 var(--ink-deep);
+      padding: 28px 28px 20px;
+    }
+    /* 内侧细双线，老式广式印刷品细节 */
+    .comic-box::before {
+      content: '';
+      position: absolute;
+      inset: 5px;
+      border: 1px solid rgba(19, 57, 61, 0.18);
+      pointer-events: none;
+    }
+
+    /* 手贴斜角名签贴纸 */
+    .comic-name-sticker {
+      position: absolute;
+      top: -20px; left: 22px;
+      display: inline-flex; align-items: baseline; gap: 8px;
+      padding: 6px 16px;
+      background: var(--sun);
+      color: var(--ink);
+      border: 2.5px solid var(--ink);
+      box-shadow: 3px 3px 0 var(--ink-deep);
+      transform: rotate(-1.2deg);
+    }
+    .comic-name-sticker.official { background: var(--jade); color: var(--paper); }
+    .comic-name-sticker.landlord { background: var(--red); color: var(--paper); }
+    .comic-name-sticker strong { font-size: 16px; font-weight: 900; letter-spacing: 0.05em; }
+    .comic-name-sticker small { font-size: 12px; font-weight: 700; opacity: 0.85; }
+
+    .comic-place {
+      position: absolute;
+      top: 12px; right: 20px;
+      font-size: 12px; font-weight: 700; color: var(--muted);
+    }
+
+    .comic-line {
+      margin: 4px 0 12px;
+      font-family: var(--font-serif);
+      font-size: 23px; font-weight: 700; line-height: 1.6;
+      color: var(--ink-deep);
+      min-height: 74px;
+      cursor: pointer;
+    }
+    /* 红笔手画重点下划线 */
+    .ink-mark {
+      background: linear-gradient(transparent 62%, rgba(245, 197, 71, 0.65) 62%);
+      padding: 0 3px;
+      border-bottom: 2px solid var(--red);
+    }
+
+    .comic-stage-note {
+      margin: 0;
+      padding: 9px 12px;
+      background: var(--paper-2);
+      border-left: 4px solid var(--ink);
+      font-size: 13px; line-height: 1.55;
+      color: #2f4b4e;
+    }
+
+    .comic-world-stamp {
+      display: none;
+      margin-top: 10px;
+      font-size: 12.5px; font-weight: 800; color: var(--jade);
+    }
+    .comic-world-stamp.show { display: block; }
+
+    /* 右侧错落硬纸选项卡片 */
+    .comic-choices {
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .comic-choice-cap {
+      display: inline-block;
+      width: fit-content;
+      padding: 3px 10px;
+      background: var(--ink);
+      color: var(--sun);
+      font-size: 12px; font-weight: 800;
+      letter-spacing: 0.06em;
+    }
+    .comic-opt {
+      display: flex; flex-direction: column; gap: 4px;
+      width: 100%;
+      padding: 13px 15px;
+      background: var(--paper);
+      color: var(--ink);
+      border: 2.5px solid var(--ink);
+      border-radius: 3px;
+      box-shadow: 5px 5px 0 var(--ink-deep);
+      text-align: left;
+      transition: transform 0.08s, box-shadow 0.08s, background 0.1s;
+    }
+    .comic-opt:hover {
+      background: var(--sun);
+      transform: translate(-3px, -2px);
+      box-shadow: 7px 7px 0 var(--ink-deep);
+    }
+    .comic-opt:active {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px 0 var(--ink-deep);
+    }
+    .comic-opt-top {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .comic-opt-num {
+      width: 22px; height: 22px;
+      background: var(--ink); color: var(--paper);
+      display: grid; place-items: center;
+      font-family: var(--font-mono); font-size: 12px; font-weight: 900;
+      border-radius: 2px; flex-shrink: 0;
+    }
+    .comic-opt-title { font-size: 15px; font-weight: 900; }
+    .comic-opt-tag {
+      margin-left: auto;
+      padding: 1px 6px;
+      border: 1.5px solid var(--ink);
+      font-size: 11px; font-weight: 800;
+      background: var(--paper-2);
+    }
+    .comic-opt-tag.good { background: #d6f0e4; color: var(--jade); border-color: var(--jade); }
+    .comic-opt-tag.warn { background: #fce2dd; color: var(--red); border-color: var(--red); }
+    .comic-opt-sub {
+      padding-left: 30px;
+      font-size: 12px; color: var(--muted); font-weight: 600;
+    }
+
+    /* 2B：车内后排即时搭话（紧凑实色黑黄遮阳板条，无毛玻璃） */
+    .cabin-box {
+      position: absolute;
+      top: 86px; right: 44px;
+      width: 446px;
+      background: var(--ink);
+      color: var(--paper);
+      border: 3px solid var(--sun);
+      border-radius: 4px;
+      box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.5);
+      padding: 14px 16px;
+      z-index: 15;
+      display: grid; gap: 10px;
+    }
+    .cabin-top {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12.5px; color: var(--sun); font-weight: 800;
+    }
+    .cabin-line {
+      margin: 0; font-family: var(--font-serif); font-size: 17px; line-height: 1.55;
+    }
+    .cabin-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .cabin-btns button {
+      padding: 8px 10px;
+      border: 2px solid var(--paper);
+      background: var(--ink-deep); color: var(--paper);
+      font-size: 12.5px; font-weight: 800; border-radius: 2px;
+      text-align: left;
+    }
+    .cabin-btns button:hover { background: var(--sun); color: var(--ink); border-color: var(--sun); }
+
+    /* 2C：真实外卖不干胶贴纸 + 真实绿白微信气泡 */
+    .remote-hud { position: absolute; inset: 0; pointer-events: none; z-index: 15; }
+
+    .bag-sticker {
+      position: absolute; left: 48px; bottom: 42px;
+      width: 332px;
+      background: #fffdf5;
+      color: #161c1e;
+      border: 2.5px solid #161c1e;
+      border-radius: 6px;
+      padding: 16px 18px;
+      box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.45);
+      transform: rotate(-1deg);
+      pointer-events: auto;
+    }
+    .bag-sticker-head {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 2px solid #161c1e;
+      padding-bottom: 8px; margin-bottom: 10px;
+    }
+    .bag-no {
+      font-family: var(--font-mono);
+      font-size: 26px; font-weight: 900;
+      background: #161c1e; color: #fffdf5;
+      padding: 1px 10px; line-height: 1.1;
+    }
+    .bag-sticker p {
+      margin: 0 0 12px;
+      font-size: 16px; font-weight: 800; line-height: 1.55;
+    }
+
+    .wechat-toast {
+      position: absolute; top: 86px; right: 48px;
+      width: 378px;
+      background: #f5f5f5;
+      color: #191919;
+      border: 2px solid #222;
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.42);
+      pointer-events: auto;
+    }
+    .wx-head {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    }
+    .wx-av {
+      width: 36px; height: 36px; border-radius: 6px;
+      background: #35586c; color: #fff;
+      font-weight: 900; font-size: 16px; display: grid; place-items: center;
+    }
+    .wx-voice {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 13px;
+      background: #95ec69; color: #11240a;
+      border-radius: 6px; font-weight: 800; font-size: 13px;
+      margin-bottom: 8px;
+    }
+    .wx-trans {
+      background: #ffffff;
+      border: 1px solid #dfdfdf;
+      border-radius: 6px;
+      padding: 9px 11px;
+      font-size: 13px; line-height: 1.55; color: #2b2b2b;
+      margin-bottom: 10px;
+    }
+    .wx-reply {
+      width: 100%; padding: 8px 12px;
+      border: 1.5px solid #1e7a5e; border-radius: 6px;
+      background: #e8f7f1; color: #125842;
+      font-size: 12.5px; font-weight: 800;
+    }
+    .wx-reply:hover:not(:disabled) { background: #1e7a5e; color: #fff; }
+
+    /* =========================================================
+       场景 3：游戏内打开的核心大厅面板（开始劳累 / 我的资产 / 按键手感）
+       ========================================================= */
+    .hub-panels-stage {
+      position: relative; width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+      padding: 64px 36px 24px;
+    }
+
+    /* 3A：开始劳累 · 三幅广州实绘电影级海报选卡 */
+    .work-board-window {
+      position: relative; z-index: 10;
+      width: min(1120px, 100%);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .work-cinema-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      padding: 0 4px;
+      color: #f6f0e4;
+    }
+    .work-cinema-head h2 {
+      margin: 0; font-size: 26px; font-weight: 900; letter-spacing: 0.05em;
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.7);
+    }
+    .work-cinema-head span {
+      font-size: 13px; color: rgba(246, 240, 228, 0.78); font-weight: 600;
+    }
+
+    .work-posters-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px;
+    }
+    /* 悬停某张海报时，其余两张略微退暗，焦点感拉满 */
+    .work-posters-grid:hover .job-poster:not(:hover) {
+      filter: brightness(0.76) saturate(0.82);
+    }
+
+    .job-poster {
+      position: relative;
+      height: 492px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 245, 228, 0.18);
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      background: #101417;
+      display: flex; flex-direction: column; justify-content: space-between;
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s, filter 0.28s, box-shadow 0.32s;
+    }
+    .job-poster:hover {
+      transform: translateY(-6px);
+      border-color: rgba(246, 196, 83, 0.72);
+      box-shadow: 0 30px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(246, 196, 83, 0.35);
+    }
+    .job-poster.taxi:hover  { border-color: rgba(88, 209, 166, 0.75); box-shadow: 0 30px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(88, 209, 166, 0.35); }
+    .job-poster.guard:hover { border-color: rgba(154, 193, 228, 0.75); box-shadow: 0 30px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(154, 193, 228, 0.35); }
+
+    .job-poster-img {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      object-fit: cover; object-position: center 22%;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .job-poster:hover .job-poster-img { transform: scale(1.055); }
+
+    .job-poster-scrim {
+      position: absolute; inset: 0; pointer-events: none;
+      background:
+        linear-gradient(180deg, rgba(10, 12, 16, 0.52) 0%, transparent 24%, rgba(10, 12, 16, 0.28) 48%, rgba(10, 13, 16, 0.92) 76%, #0b0e11 100%);
+    }
+
+    .job-poster-top {
+      position: relative; z-index: 2;
+      padding: 15px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .poster-pill {
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: rgba(12, 16, 20, 0.74);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 245, 228, 0.22);
+      color: #f6f0e4; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em;
+    }
+    .poster-status-dot {
+      padding: 3px 9px; border-radius: 4px;
+      background: rgba(24, 98, 72, 0.86);
+      color: #d7faec; font-size: 11px; font-weight: 800;
+    }
+
+    .job-poster-bottom {
+      position: relative; z-index: 2;
+      padding: 18px 20px 20px;
+      display: flex; flex-direction: column; gap: 10px;
+      color: #f7f2e7;
+    }
+    .job-poster-title-row {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    }
+    .job-poster-title-row h3 {
+      margin: 0; font-size: 28px; font-weight: 900; letter-spacing: 0.04em;
+    }
+    .job-poster-pay {
+      font-family: var(--font-mono); font-size: 14px; font-weight: 800;
+      color: #6ee7b7;
+    }
+    .job-poster-desc {
+      margin: 0; font-size: 13px; line-height: 1.55;
+      color: rgba(242, 236, 224, 0.8);
+    }
+    .job-poster-meta {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      font-size: 11.5px; color: rgba(242, 236, 224, 0.72);
+    }
+    .job-poster-meta span {
+      padding: 3px 8px; border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .poster-go-btn {
+      margin-top: 4px;
+      width: 100%; padding: 12px 16px;
+      border-radius: 6px; border: 1px solid rgba(255, 240, 200, 0.35);
+      background: linear-gradient(135deg, #f3bd4f 0%, #dc9020 100%);
+      color: #18120a; font-size: 14.5px; font-weight: 900; letter-spacing: 0.04em;
+      box-shadow: inset 0 1px 0 rgba(255, 253, 240, 0.65), 0 8px 20px rgba(0, 0, 0, 0.42);
+      transition: filter 0.14s, transform 0.1s;
+    }
+    .poster-go-btn:hover { filter: brightness(1.08); }
+    .poster-go-btn:active { transform: translateY(1px); }
+    .job-poster.taxi .poster-go-btn {
+      background: linear-gradient(135deg, #2ca37d 0%, #1b7458 100%);
+      color: #f6faf8; border-color: rgba(154, 240, 208, 0.4);
+    }
+    .job-poster.guard .poster-go-btn {
+      background: linear-gradient(135deg, #f3ece0 0%, #ded4be 100%);
+      color: #142228; border-color: rgba(255, 255, 255, 0.65);
+    }
+
+    .work-board-foot {
+      padding: 12px 18px;
+      border-radius: 8px;
+      background: rgba(14, 18, 22, 0.82);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 245, 228, 0.14);
+      color: rgba(242, 236, 224, 0.78);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 13px;
+    }
+
+    /* 3B：我的资产抽屉（左侧贴边牛皮纸档案袋，右侧留给主视觉实车！） */
+    .assets-folder-stage {
+      position: absolute; inset: 0; pointer-events: none; z-index: 12;
+    }
+    .kraft-drawer {
+      position: absolute;
+      top: 64px; left: 24px; bottom: 20px;
+      width: 492px;
+      background: var(--paper);
+      border: 3px solid var(--ink);
+      border-radius: 4px;
+      box-shadow: 8px 8px 0 var(--ink-deep);
+      display: flex; flex-direction: column;
+      overflow: hidden; pointer-events: auto;
+    }
+    .kraft-head {
+      padding: 14px 18px;
+      background: var(--paper-kraft);
+      border-bottom: 2.5px solid var(--ink);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .kraft-head h3 { margin: 0; font-size: 18px; font-weight: 900; }
+    .kraft-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      background: var(--paper-2);
+      border-bottom: 2px solid var(--ink);
+    }
+    .kraft-tabs button {
+      padding: 9px 8px; border: 0; border-right: 1.5px solid var(--ink);
+      background: transparent; color: var(--ink); font-size: 13px; font-weight: 800;
+    }
+    .kraft-tabs button:last-child { border-right: 0; }
+    .kraft-tabs button.active { background: var(--ink); color: var(--sun); }
+    .kraft-body { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+
+    .passbook-box {
+      background: #fffdf6;
+      border: 2px solid var(--ink);
+      padding: 13px 15px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+      box-shadow: 3px 3px 0 rgba(19, 57, 61, 0.2);
+    }
+    .passbook-box small { display: block; font-size: 11.5px; color: var(--muted); font-weight: 700; }
+    .passbook-box strong { font-family: var(--font-mono); font-size: 26px; font-weight: 900; }
+    .passbook-box strong.pos { color: var(--jade); }
+    .passbook-box strong.neg { color: var(--red); }
+
+    .rent-meter {
+      background: var(--paper-2);
+      border: 2px solid var(--ink);
+      padding: 12px 14px;
+    }
+    .rent-blocks {
+      display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-top: 8px;
+    }
+    .rent-blocks i {
+      height: 11px; border: 1.5px solid var(--ink); background: var(--paper); display: block;
+    }
+    .rent-blocks i.fill { background: var(--jade); }
+
+    .asset-item-card {
+      padding: 11px 13px;
+      background: #fffdf6;
+      border: 2px solid var(--ink);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      cursor: pointer;
+    }
+    .asset-item-card.active { background: #fff4cc; border-left: 6px solid var(--jade); }
+    .asset-item-card small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .camera-focus-bar {
+      position: absolute; right: 32px; bottom: 24px;
+      display: flex; align-items: center; gap: 8px;
+      padding: 9px 14px;
+      background: var(--paper); border: 2.5px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--ink-deep);
+      pointer-events: auto; font-size: 12.5px; font-weight: 800;
+    }
+
+    /* 3C：按键设置 & 方向盘手感（复古乳白键帽 + 收音机刻度尺） */
+    .keys-window {
+      position: relative; z-index: 10;
+      width: min(980px, 100%);
+      background: var(--paper);
+      border: 3px solid var(--ink);
+      border-radius: 4px;
+      box-shadow: 9px 9px 0 var(--ink-deep);
+      overflow: hidden;
+    }
+    .keys-head {
+      padding: 14px 22px;
+      background: var(--ink); color: var(--paper);
+      border-bottom: 3px solid var(--sun);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .keys-body { padding: 20px 22px; display: grid; gap: 16px; }
+    .steer-panel {
+      background: var(--paper-2);
+      border: 2px solid var(--ink);
+      padding: 14px 16px;
+      display: grid; gap: 10px;
+    }
+    .steer-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    .steer-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .steer-sliders input[type=range] { width: 100%; accent-color: var(--ink); }
+
+    .key-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .key-group {
+      background: #fffdf6; border: 2px solid var(--ink); padding: 12px 14px;
+    }
+    .key-group h4 {
+      margin: 0 0 8px; padding-bottom: 6px;
+      border-bottom: 2px solid var(--ink);
+      font-size: 14px; font-weight: 900;
+    }
+    .key-line {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 0; border-bottom: 1px dashed rgba(19, 57, 61, 0.22);
+      font-size: 13px; font-weight: 700;
+    }
+    .key-line:last-child { border-bottom: 0; }
+    /* 复古机械键帽 */
+    .keycap {
+      min-width: 62px; padding: 5px 9px;
+      background: var(--paper);
+      border: 2px solid var(--ink);
+      border-bottom: 4px solid var(--ink);
+      border-radius: 4px;
+      font-family: var(--font-mono); font-size: 12px; font-weight: 900;
+      color: var(--ink);
+    }
+    .keycap:hover { background: var(--sun); }
+    .keycap.listening { background: var(--red); color: var(--paper); border-color: var(--ink-deep); }
+
+    /* =========================================================
+       场景 4：羊城商店（实拍大图车行展厅 × 真实广州物价）
+       ========================================================= */
+    .shop-stage {
+      position: relative; width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+      padding: 26px 36px 24px;
+    }
+    .shop-showroom {
+      position: relative; z-index: 10;
+      width: min(1160px, 100%);
+      height: calc(100vh - 104px);
+      background: rgba(15, 19, 23, 0.94);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 245, 228, 0.16);
+      border-radius: 10px;
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 248, 235, 0.16);
+      display: flex; flex-direction: column;
+      overflow: hidden;
+      color: #f6f0e4;
+    }
+    .shop-head {
+      padding: 16px 26px;
+      border-bottom: 1px solid rgba(255, 245, 228, 0.1);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      background: rgba(10, 13, 16, 0.65);
+    }
+    .shop-head-left { display: flex; align-items: baseline; gap: 16px; }
+    .shop-head h2 { margin: 0; font-size: 21px; font-weight: 900; letter-spacing: 0.04em; }
+    .shop-head small { font-size: 12.5px; color: rgba(242, 235, 222, 0.62); }
+
+    .shop-wallet-bar {
+      display: flex; align-items: center; gap: 10px;
+    }
+    .shop-tier-demo {
+      display: inline-flex; gap: 4px; padding: 3px;
+      background: rgba(255, 255, 255, 0.06); border-radius: 6px;
+    }
+    .shop-tier-demo button {
+      padding: 4px 9px; border: 0; border-radius: 4px;
+      background: transparent; color: rgba(242, 235, 222, 0.68);
+      font-size: 11.5px; font-weight: 700;
+    }
+    .shop-tier-demo button.active { background: #f6f0e4; color: #14191d; }
+
+    .shop-cash-box {
+      padding: 6px 14px; border-radius: 6px;
+      background: rgba(24, 98, 72, 0.24);
+      border: 1px solid rgba(110, 231, 183, 0.34);
+      font-family: var(--font-mono); font-size: 16px; font-weight: 900; color: #6ee7b7;
+    }
+
+    .shop-cat-bar {
+      display: flex; align-items: center; gap: 6px;
+      padding: 0 26px;
+      border-bottom: 1px solid rgba(255, 245, 228, 0.1);
+      background: rgba(12, 15, 19, 0.5);
+    }
+    .shop-cat-btn {
+      position: relative;
+      padding: 12px 16px; border: 0; background: transparent;
+      color: rgba(242, 235, 222, 0.62);
+      font-size: 14px; font-weight: 700;
+      transition: color 0.14s;
+    }
+    .shop-cat-btn:hover { color: #f6f0e4; }
+    .shop-cat-btn.active { color: #f6c453; }
+    .shop-cat-btn.active::after {
+      content: ''; position: absolute; left: 10px; right: 10px; bottom: 0;
+      height: 2.5px; background: #f6c453; border-radius: 2px 2px 0 0;
+    }
+
+    .shop-cards-scroll {
+      flex: 1; min-height: 0; overflow-y: auto;
+      padding: 22px 26px 26px;
+    }
+    .shop-cards-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px;
+    }
+
+    /* 棚拍大图商品展卡 */
+    .product-card {
+      background: #181e23;
+      border: 1px solid rgba(255, 245, 228, 0.12);
+      border-radius: 9px;
+      overflow: hidden;
+      display: flex; flex-direction: column; justify-content: space-between;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.36);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, box-shadow 0.22s;
+    }
+    .product-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(246, 196, 83, 0.45);
+      box-shadow: 0 22px 44px rgba(0, 0, 0, 0.52);
+    }
+    .product-card.equipped {
+      border-color: rgba(110, 231, 183, 0.52);
+    }
+
+    .product-media {
+      position: relative;
+      height: 196px;
+      background: #d8d9db;
+      overflow: hidden;
+    }
+    .product-media.dark-bg { background: #101417; }
+    .product-media img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .product-media.studio img { object-fit: cover; object-position: center 54%; }
+    .product-card:hover .product-media img { transform: scale(1.05); }
+
+    .product-media::after {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(180deg, rgba(0,0,0,0.22) 0%, transparent 32%, transparent 66%, rgba(16,20,24,0.68) 100%);
+    }
+    .media-corner-badge {
+      position: absolute; top: 10px; left: 10px; z-index: 2;
+      padding: 3px 9px; border-radius: 4px;
+      background: rgba(14, 18, 22, 0.8);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f6f0e4; font-size: 11px; font-weight: 700;
+    }
+    .media-corner-badge.live {
+      background: rgba(24, 110, 82, 0.92);
+      border-color: rgba(134, 239, 172, 0.45);
+      color: #e6fff4;
+    }
+    .media-sub-price {
+      position: absolute; right: 10px; bottom: 8px; z-index: 2;
+      font-family: var(--font-mono); font-size: 11.5px; font-weight: 700;
+      color: rgba(255, 248, 235, 0.9);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    }
+
+    .product-body {
+      padding: 15px 16px 14px;
+      display: flex; flex-direction: column; gap: 10px; flex: 1;
+    }
+    .product-body h4 { margin: 0; font-size: 16.5px; font-weight: 800; color: #fbf6eb; }
+    .product-tagline { margin: 0; font-size: 12px; color: rgba(242, 235, 222, 0.64); line-height: 1.45; }
+
+    .product-specs {
+      display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    .product-specs span {
+      padding: 3px 8px; border-radius: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11.5px; color: #d8d1c4;
+    }
+
+    .product-foot {
+      padding: 12px 16px 14px;
+      border-top: 1px solid rgba(255, 245, 228, 0.08);
+      background: rgba(11, 14, 18, 0.45);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .product-price-block small { display: block; font-size: 10.5px; color: rgba(242, 235, 222, 0.56); }
+    .product-price-block strong {
+      font-family: var(--font-mono); font-size: 19px; font-weight: 900; color: #f6c453;
+    }
+    .product-price-block strong.free { font-size: 14px; color: #6ee7b7; }
+
+    .shop-btn {
+      padding: 8px 15px; border-radius: 6px;
+      border: 1px solid rgba(255, 245, 228, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f6f0e4; font-size: 12.5px; font-weight: 800;
+      transition: background 0.14s, filter 0.14s;
+    }
+    .shop-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); }
+    .shop-btn.buy {
+      background: linear-gradient(135deg, #f3bd4f 0%, #dc9020 100%);
+      border-color: rgba(255, 240, 200, 0.45);
+      color: #18120a;
+    }
+    .shop-btn.buy:hover:not(:disabled) { filter: brightness(1.08); }
+    .shop-btn.confirm {
+      background: #c93e32; border-color: #ef6f63; color: #fff;
+    }
+    .shop-btn.equip {
+      background: #1e7a5e; border-color: #4cc49d; color: #fff;
+    }
+
+    .stamp-inline {
+      padding: 2px 8px;
+      border: 2px solid var(--jade); color: var(--jade);
+      font-weight: 900; font-size: 12px; transform: rotate(-3deg);
+    }
+
+    /* =========================================================
+       场景 5：局内虚拟手机（骑手端/司机端）+ 广州印刷版全城大地图
+       ========================================================= */
+    .ingame-stage {
+      position: relative; width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+      gap: 32px;
+      padding: 64px 32px 24px;
+    }
+
+    /* 5A：真实虚拟 iPhone（亮色地道中国本地生活 App 质感） */
+    .phone-frame {
+      position: relative; z-index: 10;
+      width: 396px; height: 610px; max-height: calc(100vh - 130px);
+      background: #1a2124;
+      border: 3px solid #0a1012;
+      border-radius: 36px;
+      padding: 11px;
+      box-shadow: 10px 12px 0 rgba(0, 0, 0, 0.45);
+      display: flex; flex-direction: column;
+    }
+    .phone-screen {
+      flex: 1; min-height: 0;
+      background: #f4f3ef;
+      border-radius: 26px;
+      overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .phone-status {
+      padding: 9px 18px 7px;
+      background: #182022; color: #f6f4ee;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11.5px; font-weight: 700;
+    }
+    .phone-island {
+      padding: 2px 12px; border-radius: 99px;
+      background: #06090a; color: var(--sun); font-size: 10.5px;
+    }
+    .phone-app-bar {
+      padding: 11px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1.5px solid #e2dfd7;
+    }
+    .phone-app-bar.rider-app { background: var(--sun); color: var(--ink-deep); }
+    .phone-app-bar.taxi-app  { background: var(--jade); color: var(--paper); }
+    .phone-app-bar h4 { margin: 0; font-size: 16px; font-weight: 900; }
+    .phone-app-bar small { font-size: 11.5px; opacity: 0.85; font-weight: 700; }
+
+    .phone-body {
+      flex: 1; min-height: 0; overflow-y: auto;
+      padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .app-card {
+      background: #ffffff;
+      border: 1.5px solid #dedad0;
+      border-radius: 10px;
+      padding: 11px 12px;
+      display: grid; gap: 6px;
+    }
+    .app-card.picked { border-color: #d99500; background: #fffbe9; }
+    .app-card-top { display: flex; align-items: center; justify-content: space-between; }
+    .app-chip {
+      padding: 2px 7px; border-radius: 4px;
+      font-size: 11px; font-weight: 800;
+      background: #fff2cc; color: #8c5500;
+    }
+    .app-chip.green { background: #dff4ec; color: #14634b; }
+    .app-chip.red { background: #fde4e1; color: #b52d22; }
+    .app-fee { font-family: var(--font-mono); font-size: 18px; font-weight: 900; color: #16754f; }
+    .app-route { font-size: 13px; font-weight: 800; color: #1a2124; line-height: 1.5; }
+    .app-meta { font-size: 11.5px; color: #667075; }
+    .app-act {
+      padding: 7px 12px; border: 0; border-radius: 7px;
+      background: #1a2427; color: #fff; font-size: 12.5px; font-weight: 800;
+    }
+    .app-act.sun { background: var(--sun); color: #16181a; }
+    .app-act.jade { background: var(--jade); color: #fff; }
+    .regen-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .regen-row button {
+      padding: 6px 4px; border: 1.5px solid #d5d1c7; border-radius: 6px;
+      background: #f8f7f3; color: #364246; font-size: 12px; font-weight: 800;
+    }
+    .regen-row button.on { background: var(--jade); border-color: var(--jade); color: #fff; }
+
+    .phone-foot-bar {
+      padding: 9px 12px; background: #fff; border-top: 1.5px solid #e2dfd7;
+      display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700;
+    }
+
+    /* 5B：广州印刷折页全城大地图（N / M 键弹窗） */
+    .gz-map-modal {
+      position: relative; z-index: 10;
+      width: min(980px, 100%);
+      background: var(--paper);
+      border: 3px solid var(--ink);
+      border-radius: 4px;
+      box-shadow: 10px 10px 0 var(--ink-deep);
+      overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .map-top {
+      padding: 13px 20px;
+      background: var(--ink); color: var(--paper);
+      border-bottom: 3px solid var(--sun);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .map-filters {
+      padding: 10px 20px;
+      background: var(--paper-2);
+      border-bottom: 2px solid var(--ink);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .map-filters button {
+      padding: 5px 12px;
+      border: 2px solid var(--ink); border-radius: 3px;
+      background: var(--paper); color: var(--ink);
+      font-size: 12px; font-weight: 800;
+    }
+    .map-filters button.active { background: var(--jade); color: var(--paper); }
+    .map-canvas-area {
+      position: relative; height: 420px;
+      background: #efe7d2;
+      overflow: hidden;
+    }
+    .map-legend {
+      padding: 9px 20px;
+      background: var(--paper);
+      border-top: 2px solid var(--ink);
+      display: flex; align-items: center; gap: 18px; font-size: 12px; font-weight: 700;
+    }
+    .map-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1.5px solid var(--ink); margin-right: 5px; vertical-align: middle; }
+
+    /* =========================================================
+       场景 6：执勤告知单 / 车机核验 / 58mm 热敏小票与流水账本
+       ========================================================= */
+    .docs-stage {
+      position: relative; width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+      gap: 38px;
+      padding: 66px 36px 24px;
+    }
+
+    /* 交警简易告知单 */
+    .police-slip {
+      position: relative; z-index: 10;
+      width: 540px;
+      background: var(--paper); color: var(--ink);
+      border: 3px solid var(--ink); border-radius: 3px;
+      box-shadow: 9px 9px 0 var(--ink-deep);
+      padding: 22px 24px;
+    }
+    .red-stamp {
+      position: absolute; top: 18px; right: 24px;
+      padding: 4px 10px;
+      border: 3px solid var(--red); color: var(--red);
+      font-size: 14px; font-weight: 900; letter-spacing: 0.14em;
+      transform: rotate(-10deg); opacity: 0.9; pointer-events: none;
+    }
+    .red-stamp.ok { border-color: var(--jade); color: var(--jade); animation: stampThud 0.24s ease-out; }
+
+    .slip-grid {
+      display: grid; grid-template-columns: 1fr 1fr;
+      border: 2px solid var(--ink); margin: 12px 0;
+      font-size: 12.5px; background: #fffdf6;
+    }
+    .slip-cell { padding: 8px 10px; border-right: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); }
+    .slip-cell:nth-child(2n) { border-right: 0; }
+    .slip-cell:nth-last-child(-n+2) { border-bottom: 0; }
+    .slip-cell small { display: block; font-size: 11px; color: var(--muted); }
+
+    /* 58mm 热敏小票 */
+    .receipt-wrap { position: relative; z-index: 10; display: flex; flex-direction: column; align-items: center; }
+    .printer-slot {
+      width: 380px; height: 14px;
+      background: var(--ink-deep); border: 2px solid var(--paper); border-radius: 3px;
+    }
+    .receipt-paper {
+      position: relative; width: 350px; margin-top: -8px;
+      background: #fffdf6; color: #161d1f;
+      border-left: 2px solid var(--ink); border-right: 2px solid var(--ink);
+      padding: 20px 20px 24px;
+      font-family: var(--font-mono);
+      box-shadow: 8px 10px 0 rgba(0, 0, 0, 0.45);
+    }
+    .receipt-paper.printing { animation: printFeed 0.38s ease-out; }
+    .receipt-paper::after {
+      content: ''; position: absolute; left: -2px; right: -2px; bottom: -8px; height: 8px;
+      background:
+        linear-gradient(135deg, #fffdf6 50%, transparent 50%) -7px 0 / 14px 8px repeat-x,
+        linear-gradient(225deg, #fffdf6 50%, transparent 50%) -7px 0 / 14px 8px repeat-x;
+    }
+    .rc-row { display: flex; justify-content: space-between; font-size: 12.5px; line-height: 1.9; }
+
+    /* 流水账本 */
+    .ledger-pad {
+      position: relative; z-index: 10;
+      width: 450px; max-height: calc(100vh - 140px);
+      background: var(--paper); color: var(--ink);
+      border: 3px solid var(--ink); border-radius: 3px;
+      box-shadow: 9px 9px 0 var(--ink-deep);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .ledger-pad::before {
+      content: ''; position: absolute; top: 0; bottom: 0; left: 16px;
+      width: 2px; background: rgba(201, 62, 50, 0.35); pointer-events: none;
+    }
+
+    /* 车机尾号核验 */
+    .verify-box {
+      position: relative; z-index: 10;
+      width: 440px;
+      background: var(--ink); color: var(--paper);
+      border: 3px solid var(--paper); border-radius: 6px;
+      box-shadow: 9px 9px 0 var(--ink-deep);
+      overflow: hidden;
+    }
+    .verify-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0 14px; }
+    .verify-slot {
+      height: 54px; display: grid; place-items: center;
+      background: var(--paper); color: var(--ink);
+      border: 2.5px solid var(--ink-deep); border-radius: 3px;
+      font-family: var(--font-mono); font-size: 26px; font-weight: 900;
+    }
+    .verify-slot.active { background: var(--sun); }
+    .verify-slot.ok { background: #d2f3e5; color: var(--jade); }
+    .verify-slot.err { background: #fbd8d4; color: var(--red); }
+    .verify-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .verify-pad button {
+      height: 44px; border: 2px solid var(--ink-deep); border-bottom-width: 4px;
+      border-radius: 3px; background: var(--paper); color: var(--ink);
+      font-family: var(--font-mono); font-size: 18px; font-weight: 900;
+    }
+    .verify-pad button:hover { background: var(--sun); }
+    .verify-pad button:active { transform: translateY(1px); border-bottom-width: 2px; }
+    .verify-pad button.util { font-family: var(--font-ui); font-size: 13px; background: var(--paper-2); }
+
+    @keyframes popIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+    @keyframes printFeed { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+    @keyframes stampThud {
+      0% { opacity: 0; transform: rotate(-16deg) scale(1.45); }
+      100% { opacity: 0.9; transform: rotate(-10deg) scale(1); }
+    }
+  </style>
+</head>
+<body>
+  <div class="paper-grain" aria-hidden="true"></div>
+
+  <div class="studio">
+    <header class="studio-top">
+      <div class="studio-logo">
+        <span class="badge">手作岭南版</span>
+        <span>《跑完这单就回家》· 全套游戏内面板样板间</span>
+      </div>
+      <nav class="studio-nav" id="studioNav">
+        <button class="active" data-s="home">1 首页与门牌暂停</button>
+        <button data-s="dialogue">2 剧情对话交互</button>
+        <button data-s="hub">3 出班 / 资产 / 键位</button>
+        <button data-s="shop">4 羊城商店画册</button>
+        <button data-s="ingame">5 局内手机与大地图</button>
+        <button data-s="docs">6 执勤单 / 核验 / 小票</button>
+      </nav>
+      <div class="studio-tip">实底硬影 · 零毛玻璃零暗灰仪表盘</div>
+    </header>
+
+    <main class="stage-host">
+
+      <!-- =====================================================
+           1. 首页与广式门牌暂停框
+           ===================================================== -->
+      <section class="scene active" id="scene-home">
+        <div class="home-wrap">
+          <img class="photo-bg" src="./home/hero-gz-sunset.png" alt="广州珠江傍晚">
+          <div class="home-scrim"></div>
+
+          <div class="home-topbar">
+            <div class="top-cluster">
+              <span class="hud-pill">周四 · 傍晚</span>
+              <span class="hud-pill">
+                今日班次
+                <span class="shift-pip"><i class="on"></i><i></i></span>
+                1/2
+              </span>
+              <span class="hud-pill">体力 86/100</span>
+            </div>
+            <div class="top-cluster">
+              <span class="hud-pill">现金 <b class="green">¥2,480</b></span>
+              <span class="hud-pill">本月房租 ¥1,350 · <b class="amber">已攒够</b></span>
+              <button class="hud-menu-btn" id="openPauseBtn">主菜单 [ESC]</button>
+            </div>
+          </div>
+
+          <div class="home-left">
+            <div>
+              <div class="home-loc-tag">石牌东老街 · 201 室</div>
+              <h1 class="home-h1">跑完这单就回家</h1>
+              <p class="home-sub">阵雨刚停，珠江两岸的灯亮起来了。<br>跨上电动车或坐进驾驶舱，按单攒钱，买车置业，把日子过稳。</p>
+            </div>
+
+            <nav class="home-menu-stack" id="homeLuxMenu">
+              <button class="lux-btn hero" data-jump="hub:work">
+                <div>
+                  <strong>开始劳累</strong>
+                  <small>选择今日职业：送外卖 / 开网约车 / 当保安</small>
+                </div>
+                <span class="go">→</span>
+              </button>
+              <button class="lux-btn" data-jump="shop">
+                <div>
+                  <strong>羊城商店</strong>
+                  <small>购置电动车 / 小汽车 / 广州置业与跑单装备</small>
+                </div>
+                <span class="go">→</span>
+              </button>
+              <button class="lux-btn" data-jump="hub:assets">
+                <div>
+                  <strong>我的资产</strong>
+                  <small>现金 ¥2,480 · 名下 3 项资产与收支账本</small>
+                </div>
+                <span class="go">→</span>
+              </button>
+              <button class="lux-btn" data-jump="hub:keys">
+                <div>
+                  <strong>按键设置</strong>
+                  <small>电脑键鼠自定义改键 · 驾驶手感与方向盘灵敏度</small>
+                </div>
+                <span class="go">→</span>
+              </button>
+            </nav>
+          </div>
+
+          <!-- 广式门牌暂停弹窗 -->
+          <div class="modal-backdrop" id="pauseMask">
+            <div class="plate-dialog" role="dialog" aria-label="主菜单">
+              <div class="plate-dialog-head">
+                <strong>主菜单 · 暂停中</strong>
+                <span>石牌东 201 室</span>
+              </div>
+              <div class="plate-dialog-body">
+                <div class="plate-info-line">
+                  <span>周四 · 傍晚 · 已跑 1/2 班</span>
+                  <span style="color:var(--jade);font-family:var(--font-mono);">现金 ¥420</span>
+                </div>
+                <button class="btn-solid sun" id="closePauseBtn">继续跑单 [ESC]</button>
+                <button class="btn-solid" data-jump="docs:receipt">翻看收支账本与小票</button>
+                <button class="btn-solid" data-jump="hub:keys">调整键位与方向盘手感</button>
+                <button class="btn-solid red" style="margin-top:6px;font-size:12.5px;padding:8px 12px;" onclick="this.textContent='（样板演示：二次确认才会清空存档）'">清空存档 · 重新开始人生</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           2. 剧情对话交互（暖纸粗墨手作分镜，彻底去除暗灰AI框）
+           ===================================================== -->
+      <section class="scene" id="scene-dialogue">
+        <div class="story-stage">
+          <img class="photo-bg dim" src="./home/hero-gz-sunset.png" alt="">
+          <div class="story-scrim"></div>
+
+          <div class="sub-strip">
+            <div class="sub-tabs" id="dlgSubTabs">
+              <button class="active" data-m="face">2A 街坊面对面（暖纸漫画框）</button>
+              <button data-m="cabin">2B 车内后排搭话条</button>
+              <button data-m="remote">2C 外卖贴纸 + 微信语音条</button>
+            </div>
+            <div class="sub-tag">去暗灰毛玻璃：回归暖米纸 + 深墨粗框 + 硬阴影</div>
+          </div>
+
+          <!-- 2A：暖米纸粗墨框对话台 + 右侧错落硬卡回应 -->
+          <div class="comic-dlg-layout" id="dlg-face">
+            <div class="comic-box">
+              <div class="comic-name-sticker official" id="dlgSticker">
+                <strong id="dlgName">老何</strong>
+                <small id="dlgRole">南门岗亭老保安</small>
+              </div>
+              <span class="comic-place" id="dlgPlace">石牌东南门 · 18:04</span>
+              <p class="comic-line" id="dlgLine" title="单击立刻显示完整台词"></p>
+              <p class="comic-stage-note" id="dlgNote"></p>
+              <div class="comic-world-stamp" id="dlgWorldStamp"></div>
+            </div>
+
+            <div class="comic-choices">
+              <span class="comic-choice-cap">轮到你回应 ▾</span>
+              <div id="dlgOptList" style="display:flex;flex-direction:column;gap:10px;"></div>
+            </div>
+          </div>
+
+          <!-- 2B：车内后排搭话条 -->
+          <div class="cabin-box" id="dlg-cabin" style="display:none;">
+            <div class="cabin-top">
+              <span>后排乘客 · 陈女士（往太古汇）</span>
+              <span>行驶中 · 快捷回应</span>
+            </div>
+            <p class="cabin-line" id="cabinLine">「师傅麻烦把空调打低两度行吗？刚从天河城跑出来，一身汗闷得慌。」</p>
+            <div class="cabin-btns" id="cabinBtns">
+              <button data-r="cool">[1] 马上调到 22℃（好感+）</button>
+              <button data-r="hold">[2] 快到了坚持两分钟（省电）</button>
+            </div>
+          </div>
+
+          <!-- 2C：外卖不干胶贴纸 + 真·微信语音气泡 -->
+          <div class="remote-hud" id="dlg-remote" style="display:none;">
+            <article class="bag-sticker">
+              <div class="bag-sticker-head">
+                <div>
+                  <strong style="font-size:15px;">小满面馆 · 外卖贴单</strong>
+                  <div style="font-size:11.5px;color:#555;">林姐 · 12:16 下单 · 牛腩汤面×2</div>
+                </div>
+                <span class="bag-no">#27</span>
+              </div>
+              <p>【顾客备注】娃刚睡着，千万别敲门别打电话！直接放南门红塑胶凳上就行，谢谢师傅。</p>
+              <div style="display:flex;gap:8px;" id="stickerBtns">
+                <button class="btn-solid" style="flex:1;padding:7px 10px;font-size:12.5px;" data-a="ok">回一句「好嘞」</button>
+                <button class="btn-solid sun" style="flex:1;padding:7px 10px;font-size:12.5px;" data-a="photo">轻放拍照留证</button>
+              </div>
+            </article>
+
+            <article class="wechat-toast">
+              <div class="wx-head">
+                <div class="wx-av">陈</div>
+                <div style="flex:1;">
+                  <strong style="display:block;font-size:14px;">房东陈叔（201室）</strong>
+                  <small style="font-size:11px;color:#777;">微信语音 · 刚刚</small>
+                </div>
+                <span style="font-size:11px;color:#c93e32;font-weight:800;">月底催租</span>
+              </div>
+              <div class="wx-voice">
+                <span>))) 语音消息</span>
+                <span>14"</span>
+              </div>
+              <div class="wx-trans">
+                “喂阿明啊，这周日就到月底交租日了哈，九百块连水电，记得提前转过来，莫像上回拖到半夜。”
+              </div>
+              <button class="wx-reply" onclick="this.textContent='已回复：「明白陈叔，周日前准时转」 ✓';this.disabled=true;">
+                快捷回复：「明白陈叔，周日前准时转」
+              </button>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           3. 游戏内打开的大厅三大面板（开始劳累 / 我的资产 / 键位手感）
+           ===================================================== -->
+      <section class="scene" id="scene-hub">
+        <div class="hub-panels-stage">
+          <img class="photo-bg soft" src="./home/hero-gz-sunset.png" alt="">
+
+          <div class="sub-strip">
+            <div class="sub-tabs" id="hubSubTabs">
+              <button class="active" data-h="work">3A 开始劳累（出班黑板）</button>
+              <button data-h="assets">3B 我的资产与车库（贴边档案袋）</button>
+              <button data-h="keys">3C 按键与方向盘手感</button>
+            </div>
+            <div class="sub-tag">直接展示首页点开后的真实游戏内面板内容</div>
+          </div>
+
+          <!-- 3A：开始劳累（三幅实绘广州职业海报选卡） -->
+          <div class="work-board-window" id="hub-work">
+            <div class="work-cinema-head">
+              <h2>开始劳累 · 选择本班去向</h2>
+              <span>周四 傍晚 · 今日已跑 1 / 2 班 · 悬停海报查看焦点</span>
+            </div>
+
+            <div class="work-posters-grid">
+              <!-- 职业 1：送外卖 -->
+              <article class="job-poster rider">
+                <img class="job-poster-img" src="/ui-art/work-rider.png" alt="广州雨夜外卖骑手">
+                <div class="job-poster-scrim"></div>
+                <div class="job-poster-top">
+                  <span class="poster-pill">按单计件 · 城中村微巷</span>
+                  <span class="poster-status-dot">可出车</span>
+                </div>
+                <div class="job-poster-bottom">
+                  <div class="job-poster-title-row">
+                    <h3>送外卖</h3>
+                    <span class="job-poster-pay">¥160–280 / 班</span>
+                  </div>
+                  <p class="job-poster-desc">骑电动车穿行石牌东与天河商圈，手机规划顺路多单，抄微巷近路抢时效；记住路口戴盔靠右。</p>
+                  <div class="job-poster-meta">
+                    <span>出勤：九号基础款</span>
+                    <span>体力 86/100</span>
+                    <span>退单额度 3/3</span>
+                  </div>
+                  <button class="poster-go-btn" onclick="this.textContent='已跨上九号车 · 正在进入石牌东…'">跨上电动车 · 跑单去 →</button>
+                </div>
+              </article>
+
+              <!-- 职业 2：开网约车 -->
+              <article class="job-poster taxi">
+                <img class="job-poster-img" src="/ui-art/work-taxi.png" alt="珠江落日网约车">
+                <div class="job-poster-scrim"></div>
+                <div class="job-poster-top">
+                  <span class="poster-pill">3D 珠江两岸 · 粤A纯电</span>
+                  <span class="poster-status-dot">驾照 12/12分</span>
+                </div>
+                <div class="job-poster-bottom">
+                  <div class="job-poster-title-row">
+                    <h3>开网约车</h3>
+                    <span class="job-poster-pay">¥220–360 / 班</span>
+                  </div>
+                  <p class="job-poster-desc">驾驶粤A新能源 SUV 沿珠江猎德桥接送乘客，尾号核验、动能回收与真实突发路况全接入。</p>
+                  <div class="job-poster-meta">
+                    <span>出勤：广汽埃安 Aion Y</span>
+                    <span>租车日租扣成</span>
+                    <span>好评奖</span>
+                  </div>
+                  <button class="poster-go-btn" onclick="this.textContent='已启动 Aion Y · 正在上线听单…'">启动网约车 · 上线听单 →</button>
+                </div>
+              </article>
+
+              <!-- 职业 3：当保安 -->
+              <article class="job-poster guard">
+                <img class="job-poster-img" src="/ui-art/work-guard.png" alt="广州社区南门保安老何与红凳">
+                <div class="job-poster-scrim"></div>
+                <div class="job-poster-top">
+                  <span class="poster-pill">社区南门岗 · 稳健保底</span>
+                  <span class="poster-status-dot">零车损风险</span>
+                </div>
+                <div class="job-poster-bottom">
+                  <div class="job-poster-title-row">
+                    <h3>当保安</h3>
+                    <span class="job-poster-pay">固定 ¥150 / 班</span>
+                  </div>
+                  <p class="job-poster-desc">步行到南门岗亭跟老何交班，守着大榕树和红塑胶凳，稳稳进账、触发街坊剧情，扣车也能干。</p>
+                  <div class="job-poster-meta">
+                    <span>步行到岗</span>
+                    <span>红凳位置持久化</span>
+                    <span>低体力推荐</span>
+                  </div>
+                  <button class="poster-go-btn" onclick="this.textContent='已步行前往南门岗亭接班…'">步行到岗 · 去接老何班 →</button>
+                </div>
+              </article>
+            </div>
+
+            <div class="work-board-foot">
+              <span>本时段不想跑班？可以先歇一会，或回 201 室睡觉结算今天（日常吃住 ¥38）。</span>
+              <div style="display:flex;gap:10px;">
+                <button class="shop-btn" onclick="this.textContent='已歇到深夜 ✓'">歇到深夜</button>
+                <button class="shop-btn buy" onclick="this.textContent='回家睡觉 ✓'">回家睡觉</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3B：我的资产抽屉（右侧完整留给主视觉实车推镜！） -->
+          <div class="assets-folder-stage" id="hub-assets" style="display:none;">
+            <aside class="kraft-drawer">
+              <div class="kraft-head">
+                <h3>我的资产 · 车库与存折</h3>
+                <button class="btn-solid" style="padding:4px 10px;font-size:12px;" data-jump="shop">逛羊城商店 →</button>
+              </div>
+              <div class="kraft-tabs" id="assetTabs">
+                <button class="active" data-t="sum">资产总览</button>
+                <button data-t="gar">车库与房产</button>
+                <button data-t="led">流水账本</button>
+              </div>
+              <div class="kraft-body" id="assetBody"></div>
+            </aside>
+
+            <div class="camera-focus-bar">
+              <span>右侧实车镜头：</span>
+              <button class="btn-solid sun" style="padding:5px 11px;font-size:12px;" id="focusScooter">看九号电动车</button>
+              <button class="btn-solid" style="padding:5px 11px;font-size:12px;" id="focusCar">看埃安 Aion Y</button>
+            </div>
+          </div>
+
+          <!-- 3C：按键设置与方向盘手感 -->
+          <div class="keys-window" id="hub-keys" style="display:none;">
+            <div class="keys-head">
+              <div>
+                <strong style="font-size:18px;">按键设置 · 方向盘手感</strong>
+                <span style="margin-left:12px;font-size:12px;color:#cbe0dc;">点击任意乳白键帽即可演示改键（按 Esc 取消）</span>
+              </div>
+              <button class="btn-solid sun" style="padding:6px 12px;font-size:12.5px;" id="resetKeysBtn">恢复默认</button>
+            </div>
+            <div class="keys-body">
+              <div class="steer-panel">
+                <div class="steer-head">
+                  <strong>方向盘转向手感（实时同步 3D 驾驶）</strong>
+                  <div style="display:flex;gap:6px;" id="steerPresets">
+                    <button class="btn-solid" style="padding:4px 10px;font-size:12px;" data-p="steady">稳重跟手</button>
+                    <button class="btn-solid sun" style="padding:4px 10px;font-size:12px;" data-p="std">标准默认</button>
+                    <button class="btn-solid" style="padding:4px 10px;font-size:12px;" data-p="agile">灵活快打</button>
+                  </div>
+                </div>
+                <div class="steer-sliders">
+                  <label style="font-size:12.5px;font-weight:700;">
+                    转向灵敏度：<span id="sensVal" style="font-family:var(--font-mono);color:var(--jade);">1.0x</span>
+                    <input type="range" id="sensRange" min="0.6" max="1.6" step="0.1" value="1.0">
+                  </label>
+                  <label style="font-size:12.5px;font-weight:700;">
+                    松手回正速度：<span id="retVal" style="font-family:var(--font-mono);color:var(--jade);">1.0x</span>
+                    <input type="range" id="retRange" min="0.6" max="1.6" step="0.1" value="1.0">
+                  </label>
+                </div>
+              </div>
+
+              <div class="key-cols" id="keyCols"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           4. 羊城商店（实拍大图车行与置业展厅 · 真实广州物价）
+           ===================================================== -->
+      <section class="scene" id="scene-shop">
+        <div class="shop-stage">
+          <img class="photo-bg soft" src="./home/hero-gz-sunset.png" alt="">
+
+          <div class="shop-showroom">
+            <div class="shop-head">
+              <div class="shop-head-left">
+                <h2>羊城商店 · 车行、置业与装备</h2>
+                <small>真实广州市场参考价 · 购车置业永久保留，不消耗班次</small>
+              </div>
+              <div class="shop-wallet-bar">
+                <div class="shop-tier-demo" id="shopDemoWallet" title="样板间快速切换不同阶段存款，体验真实买车/买房交互">
+                  <button class="active" data-cash="4680">初期 ¥4,680</button>
+                  <button data-cash="76000">攒够买车 ¥7.6万</button>
+                  <button data-cash="320000">够付首付 ¥32万</button>
+                </div>
+                <div class="shop-cash-box">现金 ¥<span id="shopCash">4,680</span></div>
+              </div>
+            </div>
+
+            <div class="shop-cat-bar" id="shopBookmarks">
+              <button class="shop-cat-btn active" data-cat="scooter">电动两轮车</button>
+              <button class="shop-cat-btn" data-cat="car">营运 / 私家新能源</button>
+              <button class="shop-cat-btn" data-cat="house">广州租房与置业</button>
+              <button class="shop-cat-btn" data-cat="gear">跑单与行车装备</button>
+            </div>
+
+            <div class="shop-cards-scroll">
+              <div class="shop-cards-grid" id="shopShelf"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           5. 局内虚拟手机（骑手端/司机端）+ 广州印刷版全城大地图
+           ===================================================== -->
+      <section class="scene" id="scene-ingame">
+        <div class="ingame-stage">
+          <img class="photo-bg soft" src="./home/hero-gz-sunset.png" alt="">
+
+          <div class="sub-strip">
+            <div class="sub-tabs" id="ingameSubTabs">
+              <button class="active" data-ig="riderPhone">5A 骑手虚拟手机（抢单 / 袋号 / 申诉）</button>
+              <button data-ig="taxiPhone">5B 网约车手机（听单 / 动能回收）</button>
+              <button data-ig="cityMap">5C 广州折页大地图（N / M 键）</button>
+            </div>
+            <div class="sub-tag">游戏驾驶/送餐过程中最常打开的三个核心界面</div>
+          </div>
+
+          <!-- 5A：骑手虚拟手机 -->
+          <div class="phone-frame" id="ig-riderPhone">
+            <div class="phone-screen">
+              <div class="phone-status">
+                <span>18:16</span>
+                <span class="phone-island">骑手助手 · 计时中</span>
+                <span>体力 86%</span>
+              </div>
+              <div class="phone-app-bar rider-app">
+                <div>
+                  <h4>羊城跑腿 · 骑手端</h4>
+                  <small>勾选顺路多单 · 自动拦截必晚组合</small>
+                </div>
+                <strong style="font-family:var(--font-mono);font-size:13px;">在送 1/4</strong>
+              </div>
+              <div class="phone-body" id="riderPhoneBody"></div>
+              <div class="phone-foot-bar">
+                <span id="riderQuoteSummary">已选 0 单 · 点卡片勾选</span>
+                <button class="app-act sun" id="riderAcceptBtn" disabled>确认接单</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5B：网约车虚拟手机 -->
+          <div class="phone-frame" id="ig-taxiPhone" style="display:none;">
+            <div class="phone-screen">
+              <div class="phone-status">
+                <span>18:24</span>
+                <span class="phone-island" style="color:#6ee7b7;" id="taxiIsland">听单中 · 广州</span>
+                <span>电量 78%</span>
+              </div>
+              <div class="phone-app-bar taxi-app">
+                <div>
+                  <h4>羊城出行 · 司机端</h4>
+                  <small>广汽埃安 Aion Y · 驾照 12/12 分</small>
+                </div>
+                <button class="app-act sun" style="padding:5px 10px;font-size:11.5px;" id="taxiListenToggle">停止听单</button>
+              </div>
+              <div class="phone-body">
+                <div class="app-card">
+                  <div class="app-card-top">
+                    <strong style="font-size:13px;">动能回收挡位（单踏板省电）</strong>
+                    <span class="app-chip green" id="regenDesc">中挡 · 均衡</span>
+                  </div>
+                  <div class="regen-row" id="regenRow">
+                    <button data-lv="关闭 · 滑行">关</button>
+                    <button data-lv="低挡 · 轻柔">低</button>
+                    <button class="on" data-lv="中挡 · 均衡">中</button>
+                    <button data-lv="高挡 · 强回电">高</button>
+                  </div>
+                </div>
+
+                <div class="app-card">
+                  <div class="app-card-top">
+                    <span class="app-chip green">自主抢单</span>
+                    <span class="app-fee">¥28</span>
+                  </div>
+                  <div class="app-route">接：石牌桥地铁站 B 口（0.6km）<br>送：琶洲会展中心南门（6.4km）</div>
+                  <div class="app-meta">周小姐 · 通勤白领 · 含平台车租抽成 ¥6</div>
+                  <button class="app-act jade" onclick="this.textContent='已抢单 · 导航已规划至上车泊位 ✓';this.disabled=true;">立即抢单</button>
+                </div>
+
+                <div class="app-card">
+                  <div class="app-card-top">
+                    <span class="app-chip">顺路预约</span>
+                    <span class="app-fee">¥42</span>
+                  </div>
+                  <div class="app-route">接：珠江新城花城广场（1.4km）<br>送：广州南站北进站口（11.2km）</div>
+                  <div class="app-meta">林先生 · 赶高铁 · 提醒安全带好评率高</div>
+                  <button class="app-act jade" onclick="this.textContent='已抢单 · 请前往花城广场泊位 ✓';this.disabled=true;">立即抢单</button>
+                </div>
+              </div>
+              <div class="phone-foot-bar">
+                <span>本班净收 <b style="color:var(--jade);font-family:var(--font-mono);">+¥146</b> · 好评 100%</span>
+                <span style="color:#667075;">已完 6 单</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5C：广州印刷版折页全城大地图 -->
+          <div class="gz-map-modal" id="ig-cityMap" style="display:none;">
+            <div class="map-top">
+              <div>
+                <strong style="font-size:17px;letter-spacing:0.06em;">广州全城路网图（珠江两岸 · 3.2km × 2.4km）</strong>
+                <div style="font-size:12px;color:#cbe0dc;margin-top:2px;">印刷折页风格：青蓝珠江水带 + 粗实主干道 + 虚线城中村微巷</div>
+              </div>
+              <span style="font-family:var(--font-mono);font-size:12px;color:var(--sun);">[N / M] 开关</span>
+            </div>
+            <div class="map-filters" id="mapFilters">
+              <button class="active" data-f="all">全部地标</button>
+              <button data-f="shop">外卖商圈</button>
+              <button data-f="office">写字楼/小区</button>
+              <button data-f="charge">换电柜</button>
+              <button data-f="police">交警执勤路口</button>
+            </div>
+            <div class="map-canvas-area">
+              <svg viewBox="0 0 960 420" width="100%" height="100%" id="gzMapSvg">
+                <!-- 纸地图格网折痕 -->
+                <line x1="320" y1="0" x2="320" y2="420" stroke="rgba(19,57,61,0.12)" stroke-width="2" stroke-dasharray="6 4"/>
+                <line x1="640" y1="0" x2="640" y2="420" stroke="rgba(19,57,61,0.12)" stroke-width="2" stroke-dasharray="6 4"/>
+                <!-- 珠江水域 -->
+                <path d="M0 248 C 210 232, 390 278, 590 256 C 750 238, 860 245, 960 235 L 960 310 C 820 322, 700 302, 560 322 C 360 344, 180 296, 0 315 Z" fill="#a8d3dc" stroke="#5b9aa8" stroke-width="2"/>
+                <text x="445" y="294" fill="#2c6978" font-size="14" font-weight="800" letter-spacing="10">珠 江</text>
+                <!-- A/B 主干道 -->
+                <g stroke="#d6ccb2" stroke-width="14" stroke-linecap="round">
+                  <line x1="60" y1="95" x2="900" y2="95"/>
+                  <line x1="60" y1="185" x2="900" y2="185"/>
+                  <line x1="210" y1="30" x2="210" y2="395"/>
+                  <line x1="510" y1="30" x2="510" y2="395"/>
+                  <line x1="760" y1="30" x2="760" y2="395"/>
+                  <line x1="80" y1="362" x2="890" y2="362"/>
+                </g>
+                <g stroke="#fffdf6" stroke-width="8">
+                  <line x1="60" y1="95" x2="900" y2="95"/>
+                  <line x1="60" y1="185" x2="900" y2="185"/>
+                  <line x1="210" y1="30" x2="210" y2="395"/>
+                  <line x1="510" y1="30" x2="510" y2="395"/>
+                  <line x1="760" y1="30" x2="760" y2="395"/>
+                  <line x1="80" y1="362" x2="890" y2="362"/>
+                </g>
+                <!-- 跨江三桥标注 -->
+                <rect x="195" y="242" width="30" height="72" fill="#f5c547" stroke="#13393d" stroke-width="2"/>
+                <rect x="495" y="250" width="30" height="76" fill="#f5c547" stroke="#13393d" stroke-width="2"/>
+                <rect x="745" y="236" width="30" height="78" fill="#f5c547" stroke="#13393d" stroke-width="2"/>
+                <text x="232" y="282" fill="#13393d" font-size="11.5" font-weight="800">广州大桥</text>
+                <text x="532" y="290" fill="#13393d" font-size="11.5" font-weight="800">猎德大桥</text>
+                <text x="782" y="278" fill="#13393d" font-size="11.5" font-weight="800">琶洲大桥</text>
+                <!-- D级城中村微巷 -->
+                <path d="M210 95 L295 140 L370 140 L370 185" fill="none" stroke="#c99217" stroke-width="3" stroke-dasharray="6 4"/>
+                <!-- 当前规划路线 -->
+                <path d="M295 140 L370 140 L370 185 L510 185 L510 362 L660 362" fill="none" stroke="#1e7a5e" stroke-width="4.5" stroke-linecap="round"/>
+                <!-- 玩家当前位置 -->
+                <circle cx="295" cy="140" r="8" fill="#c93e32" stroke="#fffdf6" stroke-width="2.5"/>
+                <text x="260" y="126" fill="#c93e32" font-size="12" font-weight="900">我（石牌东）</text>
+                <!-- POI 图钉组 -->
+                <g id="mapPoiLayer"></g>
+              </svg>
+            </div>
+            <div class="map-legend">
+              <span><i class="map-dot" style="background:var(--sun);"></i>外卖商圈</span>
+              <span><i class="map-dot" style="background:var(--jade);"></i>写字楼 / 小区</span>
+              <span><i class="map-dot" style="background:#2d7cb8;"></i>换电柜</span>
+              <span><i class="map-dot" style="background:var(--red);"></i>交警执勤点</span>
+              <span style="margin-left:auto;color:var(--muted);">实线绿色 = 当前导航路线 ｜ 橙虚线 = D 级城中村微巷</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           6. 局内突发单据 / 尾号核验 / 热敏小票与流水账本
+           ===================================================== -->
+      <section class="scene" id="scene-docs">
+        <div class="docs-stage">
+          <img class="photo-bg soft" src="./home/hero-gz-sunset.png" alt="">
+
+          <div class="sub-strip">
+            <div class="sub-tabs" id="docsSubTabs">
+              <button class="active" data-d="receipt">6A 班结热敏小票 + 流水账本</button>
+              <button data-d="police">6B 交警执勤告知单</button>
+              <button data-d="verify">6C 乘客尾号核验（输 7492）</button>
+            </div>
+            <div class="sub-tag">所有局内结算与突发单据统一采用真实纸感与墨绿车机</div>
+          </div>
+
+          <!-- 6A：热敏小票 + 流水账本 -->
+          <div id="doc-receipt" style="display:flex;align-items:center;gap:38px;z-index:10;">
+            <div class="receipt-wrap">
+              <div style="display:flex;gap:6px;margin-bottom:10px;" id="rcMoodBtns">
+                <button class="btn-solid sun" style="padding:5px 10px;font-size:12px;" data-m="good">盈利</button>
+                <button class="btn-solid" style="padding:5px 10px;font-size:12px;" data-m="rent">够交房租</button>
+                <button class="btn-solid" style="padding:5px 10px;font-size:12px;" data-m="bad">倒贴</button>
+              </div>
+              <div class="printer-slot"></div>
+              <article class="receipt-paper printing" id="rcPaper">
+                <div style="text-align:center;">
+                  <strong style="font-family:var(--font-ui);font-size:16px;letter-spacing:0.1em;">羊城跑单日结小票</strong>
+                  <div style="font-size:11px;color:#666;margin-top:2px;">NO. 2026-0417 · 周四晚班</div>
+                </div>
+                <hr style="border:0;border-top:1.5px dashed #888;margin:10px 0;">
+                <div id="rcBody"></div>
+                <hr style="border:0;border-top:2px solid #161d1f;margin:10px 0;">
+                <div style="display:flex;justify-content:space-between;align-items:baseline;font-family:var(--font-ui);font-weight:900;">
+                  <span>本班净收</span>
+                  <strong id="rcNet" style="font-family:var(--font-mono);font-size:23px;color:var(--jade);">+¥118.00</strong>
+                </div>
+                <p id="rcMemo" style="margin:10px 0 0;padding-top:8px;border-top:1px dashed #aaa;font-family:var(--font-serif);font-size:13px;line-height:1.55;color:#333;"></p>
+                <div class="red-stamp ok" id="rcStamp" style="top:auto;bottom:62px;right:16px;">落袋为安</div>
+              </article>
+            </div>
+
+            <section class="ledger-pad">
+              <div style="padding:14px 20px 12px 28px;border-bottom:2.5px solid var(--ink);display:flex;justify-content:space-between;align-items:baseline;">
+                <strong style="font-size:18px;font-weight:900;">石牌东 201 室 · 流水账本</strong>
+                <span style="font-family:var(--font-mono);font-size:12px;color:var(--muted);">现金 ¥420</span>
+              </div>
+              <div style="padding:8px 20px 14px 28px;overflow-y:auto;" id="docLedgerRows"></div>
+            </section>
+          </div>
+
+          <!-- 6B：交警执勤告知单 -->
+          <div class="police-slip" id="doc-police" style="display:none;">
+            <div class="red-stamp" id="policeStamp">未戴头盔</div>
+            <div style="border-bottom:2.5px solid var(--ink);padding-bottom:8px;">
+              <h2 style="margin:0;font-size:20px;font-weight:900;letter-spacing:0.06em;">广州交通执勤简易告知单</h2>
+              <small style="font-family:var(--font-mono);color:var(--muted);">NO. GZ-TH-0417</small>
+            </div>
+            <div class="slip-grid">
+              <div class="slip-cell"><small>执勤路口</small><strong>天河路 × 体育东路口</strong></div>
+              <div class="slip-cell"><small>时间</small><strong>周四 18:22 · 晚高峰</strong></div>
+              <div class="slip-cell"><small>车辆</small><strong>九号电动自行车</strong></div>
+              <div class="slip-cell"><small>车道判定</small><strong>非机动车道（合规）</strong></div>
+            </div>
+            <p id="policeFact" style="margin:0 0 14px;font-size:13.5px;line-height:1.65;">
+              执勤交警拦停检查：行驶车道合规，但<b>未按规定佩戴安全头盔</b>。本次为今日第 1 次违章（满 3 次暂扣车辆）。
+            </p>
+            <div style="display:grid;gap:9px;" id="policeBtns">
+              <button class="btn-solid sun" style="justify-content:flex-start;" data-p="pay">[1] 当场认罚 ¥20 并立刻戴好头盔（最快放行 · 1分钟）</button>
+              <button class="btn-solid" style="justify-content:flex-start;" data-p="argue">[2] 解释赶单请求口头教育（大概率耽误 3 分钟）</button>
+            </div>
+          </div>
+
+          <!-- 6C：乘客尾号核验 -->
+          <div class="verify-box" id="doc-verify" style="display:none;">
+            <div style="padding:12px 18px;background:var(--ink-deep);border-bottom:2.5px solid var(--sun);display:flex;justify-content:space-between;font-size:13px;font-weight:800;">
+              <span>AION Y · 乘客上车尾号核验</span>
+              <span style="color:var(--sun);font-family:var(--font-mono);">粤A·D8688</span>
+            </div>
+            <div style="padding:18px;">
+              <div style="padding:11px 13px;background:var(--paper);color:var(--ink);border:2px solid var(--ink-deep);font-size:13.5px;line-height:1.55;margin-bottom:12px;">
+                后排乘客林先生：「去<b>珠江新城花城广场</b>，我手机尾号是 <b style="background:var(--sun);padding:0 5px;font-family:var(--font-mono);">7492</b>！」
+              </div>
+              <div id="verifyTip" style="font-size:12px;color:#cbe0dc;">请输入尾号后四位（支持键盘 0–9，试试输 7492 或输错）</div>
+              <div class="verify-slots" id="verifySlots">
+                <div class="verify-slot active">·</div>
+                <div class="verify-slot">·</div>
+                <div class="verify-slot">·</div>
+                <div class="verify-slot">·</div>
+              </div>
+              <div class="verify-pad" id="verifyPad">
+                <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+                <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+                <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+                <button class="util" data-k="clear">清空</button><button data-k="0">0</button><button class="util" data-k="back">退格</button>
+              </div>
+              <div id="verifyOkBox" style="display:none;margin-top:8px;">
+                <button class="btn-solid sun" style="width:100%;" id="verifyReset">核验通过！提醒系好安全带并出发（点击重置）</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    /* ===== 顶栏切换与跨页跳转 ===== */
+    const navBtns = Array.from(document.querySelectorAll('#studioNav button'))
+    const sceneEls = Array.from(document.querySelectorAll('.scene'))
+    function goScene(name) {
+      navBtns.forEach(b => b.classList.toggle('active', b.dataset.s === name))
+      sceneEls.forEach(s => s.classList.toggle('active', s.id === `scene-${name}`))
+    }
+    navBtns.forEach(b => b.addEventListener('click', () => goScene(b.dataset.s)))
+
+    document.querySelectorAll('[data-jump]').forEach(el => {
+      el.addEventListener('click', () => {
+        document.getElementById('pauseMask').classList.remove('open')
+        const [sc, sub] = el.dataset.jump.split(':')
+        goScene(sc)
+        if (sc === 'hub' && sub) setHubSub(sub)
+        if (sc === 'docs' && sub) setDocsSub(sub)
+      })
+    })
+
+    /* ===== 1. 暂停门牌弹窗 ===== */
+    const pauseMask = document.getElementById('pauseMask')
+    document.getElementById('openPauseBtn').addEventListener('click', () => pauseMask.classList.add('open'))
+    document.getElementById('closePauseBtn').addEventListener('click', () => pauseMask.classList.remove('open'))
+    pauseMask.addEventListener('click', e => { if (e.target === pauseMask) pauseMask.classList.remove('open') })
+
+    /* ===== 2. 剧情对话三轨交互 ===== */
+    document.querySelectorAll('#dlgSubTabs button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const m = btn.dataset.m
+        document.querySelectorAll('#dlgSubTabs button').forEach(b => b.classList.toggle('active', b === btn))
+        document.getElementById('dlg-face').style.display = m === 'face' ? 'grid' : 'none'
+        document.getElementById('dlg-cabin').style.display = m === 'cabin' ? 'grid' : 'none'
+        document.getElementById('dlg-remote').style.display = m === 'remote' ? 'block' : 'none'
+      })
+    })
+
+    const STORY = {
+      start: {
+        name: '老何', role: '南门岗亭老保安', cls: 'official', place: '石牌东南门 · 18:04',
+        html: '「这红塑胶凳一天能走八百米，今天给它安个家吧，摆<span class="ink-mark">榕树下</span>还是<span class="ink-mark">蓝雨棚</span>？」',
+        note: '老何拧紧不锈钢保温杯，朝门岗两头各努了努嘴。红凳的位置会影响后续林姐外卖放哪儿。',
+        opts: [
+          { k: '1', t: '搬到榕树下', s: '阴凉宽敞，方姨等公交爱坐这儿', tag: '不耗时', next: 'tree' },
+          { k: '2', t: '摆进蓝雨棚底下', s: '阵雨天淋不着，骑手放汤面稳妥', tag: '实用', tc: 'good', next: 'awning' },
+          { k: '3', t: '先去小满面馆取 27 号汤面', s: '林姐的单子还剩 4 分钟', tag: '赶时间', tc: 'warn', next: 'noodle' },
+        ],
+      },
+      tree: {
+        name: '方姨', role: '榕树下街坊', cls: '', place: '南门榕树下 · 18:07',
+        html: '「车来了！小伙子，<span class="ink-mark">凳子擦干净让给你啦</span>，快把汤面放稳别洒喽！」',
+        note: '大巴靠边停下，方姨拎着买菜布袋起身，顺手用纸巾抹了把红塑胶凳面。',
+        stamp: '✓ 南门红凳已定在【榕树下】· 街坊好感上升',
+        opts: [
+          { k: '1', t: '谢过方姨，放稳 27 号汤面', s: '按林姐留言不打电话', tag: '1 分钟 · 好评+', tc: 'good', next: 'landlord' },
+          { k: '2', t: '回到刚才重选', s: '看看其他分支', tag: '返回', next: 'start' },
+        ],
+      },
+      awning: {
+        name: '老何', role: '南门岗亭老保安', cls: 'official', place: '蓝雨棚下 · 18:06',
+        html: '「讲究！广州这鬼天气说下就下，摆<span class="ink-mark">蓝雨棚</span>里头，汤面纸袋淋不透。」',
+        note: '老何在值班登记本上划了个勾，把交班签字笔递给你。',
+        stamp: '✓ 南门红凳已定在【蓝雨棚下】· 雨天放餐零湿损',
+        opts: [
+          { k: '1', t: '顺路去小满面馆取餐', s: '看看商家取餐对话', tag: '继续', next: 'noodle' },
+          { k: '2', t: '返回开头', s: '重看老何分支', tag: '重播', next: 'start' },
+        ],
+      },
+      noodle: {
+        name: '小满面馆老板', role: '取餐号 27', cls: '', place: '石牌东巷口 · 18:09',
+        html: '「两袋都是牛腩汤面！21 号是隔壁桌的，你的是 <span class="ink-mark">27 号</span>，别拿错喽！」',
+        note: '后厨热气直往外冒，不锈钢出餐台并排摆着两袋扎好口的外卖。',
+        opts: [
+          { k: '1', t: '核对小票取走 27 号', s: '顺手确认汤盖拧紧', tag: '稳妥', tc: 'good', next: 'landlord' },
+          { k: '2', t: '抓起 21 号就走', s: '体验拿错餐被老板喊住', tag: '拿错', tc: 'warn', next: 'wrong' },
+        ],
+      },
+      wrong: {
+        name: '小满面馆老板', role: '大声喊住你', cls: 'landlord', place: '石牌东巷口 · 18:09',
+        html: '「诶诶诶！<span class="ink-mark">拿错啦！</span>21 号加了双倍辣，小孩吃不了，赶紧换回 27 号！」',
+        note: '老板探出半个身子把你叫住，幸亏还没拧电门。',
+        opts: [{ k: '1', t: '赶紧换回 27 号汤面', s: '耽误半分钟，有惊无险', tag: '继续', next: 'landlord' }],
+      },
+      landlord: {
+        name: '房东陈叔', role: '201室房东', cls: 'landlord', place: '石牌东楼道 · 22:15',
+        html: '「回来了？楼下插座给你留着呢。这周日交租 <span class="ink-mark">¥900</span>，别忘哈。」',
+        note: '本段剧情演示结束——可随时点右侧重新体验不同身份名签与分支。',
+        stamp: '✓ 已完整体验：物业绿 / 街坊黄 / 房东朱红 三色名签',
+        opts: [{ k: '1', t: '重放本段剧情', s: '回到南门老何处', tag: '重播', next: 'start' }],
+      },
+    }
+
+    function showStory(id) {
+      const n = STORY[id]
+      document.getElementById('dlgSticker').className = `comic-name-sticker ${n.cls}`
+      document.getElementById('dlgName').textContent = n.name
+      document.getElementById('dlgRole').textContent = n.role
+      document.getElementById('dlgPlace').textContent = n.place
+      document.getElementById('dlgLine').innerHTML = n.html
+      document.getElementById('dlgNote').textContent = n.note
+      const st = document.getElementById('dlgWorldStamp')
+      if (n.stamp) { st.textContent = n.stamp; st.classList.add('show') } else { st.classList.remove('show') }
+      const list = document.getElementById('dlgOptList')
+      list.innerHTML = ''
+      n.opts.forEach(o => {
+        const b = document.createElement('button')
+        b.className = 'comic-opt'
+        b.innerHTML = `
+          <div class="comic-opt-top">
+            <span class="comic-opt-num">${o.k}</span>
+            <span class="comic-opt-title">${o.t}</span>
+            <span class="comic-opt-tag ${o.tc || ''}">${o.tag}</span>
+          </div>
+          <div class="comic-opt-sub">${o.s}</div>
+        `
+        b.addEventListener('click', () => showStory(o.next))
+        list.appendChild(b)
+      })
+    }
+    showStory('start')
+
+    document.getElementById('cabinBtns').addEventListener('click', e => {
+      const b = e.target.closest('button')
+      if (!b) return
+      document.getElementById('cabinLine').textContent = b.dataset.r === 'cool'
+        ? '「凉快多了，谢谢师傅！待会儿一定给五星好评。」（乘客好感 +10）'
+        : '「行吧，那麻烦开稳快一点，确实挺闷的。」（省电 · 好感 -4）'
+    })
+    document.getElementById('stickerBtns').addEventListener('click', e => {
+      const b = e.target.closest('button')
+      if (!b) return
+      b.textContent = b.dataset.a === 'ok' ? '已回复：好嘞 ✓' : '已拍照送达 ✓'
+      b.disabled = true
+    })
+
+    /* ===== 3. 大厅三大游戏内面板（出班 / 资产 / 按键手感） ===== */
+    function setHubSub(h) {
+      document.querySelectorAll('#hubSubTabs button').forEach(b => b.classList.toggle('active', b.dataset.h === h))
+      document.getElementById('hub-work').style.display = h === 'work' ? 'block' : 'none'
+      document.getElementById('hub-assets').style.display = h === 'assets' ? 'block' : 'none'
+      document.getElementById('hub-keys').style.display = h === 'keys' ? 'block' : 'none'
+    }
+    document.querySelectorAll('#hubSubTabs button').forEach(b => b.addEventListener('click', () => setHubSub(b.dataset.h)))
+
+    // 3B 我的资产 Tab
+    function renderAssetTab(tab) {
+      document.querySelectorAll('#assetTabs button').forEach(b => b.classList.toggle('active', b.dataset.t === tab))
+      const body = document.getElementById('assetBody')
+      if (tab === 'sum') {
+        body.innerHTML = `
+          <div class="passbook-box">
+            <div><small>可用现金</small><strong class="pos">¥420</strong></div>
+            <div><small>累计欠款</small><strong class="neg">¥0</strong></div>
+          </div>
+          <div class="rent-meter">
+            <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:800;">
+              <span>本月房租目标 ¥900</span><span style="color:var(--red);">已攒 47% · 差 ¥480</span>
+            </div>
+            <div class="rent-blocks">${Array.from({ length: 10 }, (_, i) => `<i class="${i < 5 ? 'fill' : ''}"></i>`).join('')}</div>
+          </div>
+          <div class="asset-item-card active">
+            <div><strong>当前出勤电动车：九号基础款</strong><small>电量 88% · D 级微巷通行</small></div>
+            <span class="stamp-inline">在用</span>
+          </div>
+          <div class="asset-item-card active">
+            <div><strong>当前出勤网约车：广汽埃安 Aion Y</strong><small>粤A·D8688 · 驾照 12/12 分</small></div>
+            <span class="stamp-inline">在用</span>
+          </div>
+          <div class="asset-item-card">
+            <div><strong>当前住所：石牌东 201 室（租住）</strong><small>月租 ¥900 · 体力 86/100</small></div>
+            <span style="font-size:12px;font-weight:800;color:var(--muted);">租住中</span>
+          </div>
+        `
+      } else if (tab === 'gar') {
+        body.innerHTML = `
+          <div style="font-size:12px;font-weight:800;color:var(--muted);">名下电动车（点击联动右侧镜头）</div>
+          <div class="asset-item-card active">
+            <div><strong>九号基础款外卖电动车</strong><small>续航 2,400m · 亮黄软质保温箱</small></div>
+            <span class="stamp-inline">出勤中</span>
+          </div>
+          <div style="font-size:12px;font-weight:800;color:var(--muted);margin-top:4px;">名下网约车</div>
+          <div class="asset-item-card active">
+            <div><strong>平台网约车 · 广汽埃安 Aion Y</strong><small>每单平台车租抽成 ¥6</small></div>
+            <span class="stamp-inline">出勤中</span>
+          </div>
+          <div style="font-size:12px;font-weight:800;color:var(--muted);margin-top:4px;">名下房产</div>
+          <div class="asset-item-card active">
+            <div><strong>石牌东握手楼 201 室</strong><small>紧邻小满面馆与南门岗亭</small></div>
+            <span class="stamp-inline">居住中</span>
+          </div>
+        `
+      } else {
+        body.innerHTML = LEDGER.map(r => `
+          <div style="display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-bottom:1.5px dashed rgba(19,57,61,0.22);font-size:13px;">
+            <div><strong>${r.day} · ${r.title}</strong><div style="font-size:11.5px;color:var(--muted);">${r.note}</div></div>
+            <b style="font-family:var(--font-mono);color:${r.amt >= 0 ? 'var(--jade)' : 'var(--red)'};">${r.amt >= 0 ? '+' : '−'}¥${Math.abs(r.amt)}</b>
+          </div>
+        `).join('')
+      }
+    }
+    document.querySelectorAll('#assetTabs button').forEach(b => b.addEventListener('click', () => renderAssetTab(b.dataset.t)))
+
+    const focusImg = document.querySelector('#scene-hub .photo-bg')
+    document.getElementById('focusScooter').addEventListener('click', () => {
+      focusImg.style.transition = 'transform 0.5s ease'
+      focusImg.style.transform = 'scale(1.42) translate(-2%, -10%)'
+    })
+    document.getElementById('focusCar').addEventListener('click', () => {
+      focusImg.style.transition = 'transform 0.5s ease'
+      focusImg.style.transform = 'scale(1.52) translate(-20%, -10%)'
+    })
+
+    // 3C 按键与方向盘手感
+    const DEFAULT_KEYS = [
+      { group: '车辆驾驶', items: [['油门加速', 'W'], ['刹车 / 倒车', 'S'], ['左转向', 'A'], ['右转向', 'D'], ['手刹急刹', 'Space']] },
+      { group: '外卖与骑行', items: [['打开手机', 'Tab'], ['佩戴 / 摘头盔', 'H'], ['全城大地图', 'M'], ['确认交接', 'Enter']] },
+      { group: '镜头与系统', items: [['切换视角', 'V'], ['碰撞测试', 'C'], ['复位车道', 'R'], ['系统主菜单', 'Esc']] },
+    ]
+    let keyState = JSON.parse(JSON.stringify(DEFAULT_KEYS))
+    let listeningTarget = null
+
+    function renderKeys() {
+      const wrap = document.getElementById('keyCols')
+      wrap.innerHTML = ''
+      keyState.forEach((grp, gi) => {
+        const col = document.createElement('div')
+        col.className = 'key-group'
+        col.innerHTML = `<h4>${grp.group}</h4>`
+        grp.items.forEach(([lbl, code], ii) => {
+          const isL = listeningTarget && listeningTarget[0] === gi && listeningTarget[1] === ii
+          const row = document.createElement('div')
+          row.className = 'key-line'
+          row.innerHTML = `<span>${lbl}</span><button class="keycap ${isL ? 'listening' : ''}">${isL ? '请按键…' : code}</button>`
+          row.querySelector('button').addEventListener('click', () => { listeningTarget = [gi, ii]; renderKeys() })
+          col.appendChild(row)
+        })
+        wrap.appendChild(col)
+      })
+    }
+    renderKeys()
+
+    const sensRange = document.getElementById('sensRange')
+    const retRange = document.getElementById('retRange')
+    function syncSliders() {
+      document.getElementById('sensVal').textContent = `${Number(sensRange.value).toFixed(1)}x`
+      document.getElementById('retVal').textContent = `${Number(retRange.value).toFixed(1)}x`
+    }
+    sensRange.addEventListener('input', syncSliders)
+    retRange.addEventListener('input', syncSliders)
+    document.getElementById('steerPresets').addEventListener('click', e => {
+      const b = e.target.closest('button')
+      if (!b) return
+      const map = { steady: [0.8, 1.3], std: [1.0, 1.0], agile: [1.4, 0.8] }
+      const [s, r] = map[b.dataset.p]
+      sensRange.value = s; retRange.value = r; syncSliders()
+      document.querySelectorAll('#steerPresets button').forEach(x => x.classList.toggle('sun', x === b))
+    })
+    document.getElementById('resetKeysBtn').addEventListener('click', () => {
+      keyState = JSON.parse(JSON.stringify(DEFAULT_KEYS))
+      listeningTarget = null; sensRange.value = 1.0; retRange.value = 1.0; syncSliders(); renderKeys()
+    })
+
+    /* ===== 首页按钮鼠标跟随光学聚光 ===== */
+    document.querySelectorAll('#homeLuxMenu .lux-btn').forEach(btn => {
+      btn.addEventListener('mousemove', e => {
+        const rect = btn.getBoundingClientRect()
+        btn.style.setProperty('--mx', `${e.clientX - rect.left}px`)
+        btn.style.setProperty('--my', `${e.clientY - rect.top}px`)
+      })
+    })
+
+    /* ===== 4. 羊城商店（实拍展厅 × 真实广州物价） ===== */
+    let cash = 4680
+    let shopCat = 'scooter'
+    let pendingId = null
+    const owned = new Set(['scooter.basic', 'car.aion_y', 'house.shipai_201'])
+    const equipped = { scooter: 'scooter.basic', car: 'car.aion_y', house: 'house.shipai_201' }
+
+    const SHOP = [
+      // 1. 电动两轮车（真实广州车行价）
+      {
+        id: 'scooter.basic', cat: 'scooter',
+        name: '九号基础款外卖电动车', tag: '开局自有 · 轻便灵巧，适合城中村片区短单',
+        price: 0, priceLabel: '开局自带', priceNote: '参考市场价 ¥2,399',
+        img: '/ui-art/shop-scooter-basic.png', mediaClass: 'studio', badge: '基础标配',
+        specs: ['续航 55km', '48V 锂电', 'D 级微巷通行'],
+      },
+      {
+        id: 'scooter.long', cat: 'scooter',
+        name: '九号长续航双电外卖车', tag: '48V48Ah 双电池仓，天河到海珠连跑两班少换电',
+        price: 3899, priceLabel: '¥3,899', priceNote: '新车含牌 · 省换电费',
+        img: '/ui-art/work-rider.png', mediaClass: 'dark-bg', badge: '骑手热门',
+        specs: ['续航 120km', '双锂电仓', '防水挡风护手'],
+      },
+      {
+        id: 'scooter.steady', cat: 'scooter',
+        name: '九号远航高配减震送餐车', tag: '双液压减震 + 硬壳防倾倒保温箱，汤面饮品稳送不洒',
+        price: 5699, priceLabel: '¥5,699', priceNote: '高配版 · 降低洒漏扣款',
+        img: '/ui-art/shop-scooter-basic.png', mediaClass: 'studio', badge: '稳送旗舰',
+        specs: ['续航 105km', '硬壳减震箱', '双透镜夜灯'],
+      },
+
+      // 2. 营运 / 私家新能源车（真实广州二手/新车价）
+      {
+        id: 'car.aion_y', cat: 'car',
+        name: '平台租用 · 广汽埃安 Aion Y', tag: '零购车门槛随时上线，适合初期体验网约车',
+        price: 0, priceLabel: '平台日租', priceNote: '每班抽成/日租约 ¥135',
+        img: '/ui-art/work-taxi.png', mediaClass: 'dark-bg', badge: '粤A·D8688',
+        specs: ['免购车门槛', '平台按单抽成', '三档动能回收'],
+      },
+      {
+        id: 'car.econ', cat: 'car',
+        name: '自有纯电营运轿车（准新二手）', tag: '过户自有彻底告别租车抽成，跑单约 4~5 个月回本',
+        price: 68000, priceLabel: '¥68,000', priceNote: '全款过户 · 免平台日租',
+        img: '/ui-art/shop-car-econ.png', mediaClass: 'studio', badge: '免日租抽成',
+        specs: ['续航 430km', '全款免租车费', '低电耗三厢'],
+      },
+      {
+        id: 'car.comfort', cat: 'car',
+        name: '自有舒适商务纯电专车', tag: '升级专车档位，解锁珠江新城 / 机场高单价与服务奖',
+        price: 148000, priceLabel: '¥148,000', priceNote: '新车含营运险 · 专车溢价',
+        img: '/ui-art/shop-car-comfort.png', mediaClass: 'studio', badge: '专车档位',
+        specs: ['续航 560km', '商务静谧后排', '高单价派单'],
+      },
+      {
+        id: 'car.gt', cat: 'car',
+        name: '珠城高配新能源轿跑 GT', tag: '双电机四驱与顶级操控，跑完这单后的羊城梦想座驾',
+        price: 259000, priceLabel: '¥259,000', priceNote: '高配全款 · 永久收藏',
+        img: '/ui-art/shop-car-gt.png', mediaClass: 'studio', badge: '梦想座驾',
+        specs: ['零百 3.8s', '四活塞黄卡钳', '贯穿尾灯'],
+      },
+
+      // 3. 广州租房与置业（真实广州首付/总价）
+      {
+        id: 'house.shipai_201', cat: 'house',
+        name: '石牌东握手楼 201 室（租住）', tag: '落脚广州的第一间单间，楼下就是小满面馆和换电柜',
+        price: 0, priceLabel: '¥1,350 / 月', priceNote: '押二付一 · 城中村水电',
+        img: '/ui-art/shop-house-201.png', mediaClass: 'dark-bg', badge: '当前租住',
+        specs: ['18㎡ 独立卫浴', '楼下雨棚停车', '月底需交租'],
+      },
+      {
+        id: 'house.kecun', cat: 'house',
+        name: '海珠客村 · 精装电梯一居（38㎡）', tag: '广州市区上车首套自有房，采光通透告别城中村潮湿',
+        price: 280000, priceLabel: '首付 ¥280,000', priceNote: '市场总价 ¥118万 · 免房租',
+        img: './home/hero-gz-sunset.png', mediaClass: 'dark-bg', badge: '市区上车盘',
+        specs: ['38㎡ 电梯精装', '近广州大桥', '睡眠深度回体'],
+      },
+      {
+        id: 'house.liede', cat: 'house',
+        name: '猎德滨江 · 高层江景两居（76㎡）', tag: '推窗即见猎德大桥与小蛮腰，彻底在广州扎下根来',
+        price: 960000, priceLabel: '首付 ¥960,000', priceNote: '市场总价 ¥420万 · 珠城核心',
+        img: '/ui-art/work-taxi.png', mediaClass: 'dark-bg', badge: '滨江改善房',
+        specs: ['76㎡ 一线江景', '地下专属充电位', '人生里程碑'],
+      },
+
+      // 4. 跑单与行车装备（真实电商/实体价）
+      {
+        id: 'gear.helmet', cat: 'gear',
+        name: '3C 认证透气安全头盔（防晒镜片）', tag: '路口执勤放行必备，夏季透气内衬减少长途闷热',
+        price: 129, priceLabel: '¥129', priceNote: '3C 强标认证 · 永久生效',
+        img: '/ui-art/shop-gear-helmet.png', mediaClass: 'studio', badge: '执勤合规',
+        specs: ['国标 3C 认证', '高清防眩目镜', '随身永久生效'],
+      },
+      {
+        id: 'gear.rain', cat: 'gear',
+        name: '分体式高反光防水雨衣套装', tag: '应付广州午后突降雷阵雨，湿冷不掉体力、防滑稳送',
+        price: 168, priceLabel: '¥168', priceNote: '含防水鞋套 · 永久生效',
+        img: '/ui-art/work-rider.png', mediaClass: 'dark-bg', badge: '雨天神器',
+        specs: ['双层压胶防水', '夜间反光条', '雨天降体耗'],
+      },
+      {
+        id: 'gear.dashcam', cat: 'gear',
+        name: '4K 前后双录星光夜视记录仪', tag: '遇到恶意别车或路边碰瓷一秒亮录像，免受冤枉赔付',
+        price: 429, priceLabel: '¥429', priceNote: '含安装线束 · 网约车必备',
+        img: '/ui-art/shop-car-econ.png', mediaClass: 'studio', badge: '碰瓷克星',
+        specs: ['4K 夜视录像', '碰瓷零责铁证', '减少事故扣款'],
+      },
+    ]
+
+    function renderShop() {
+      document.getElementById('shopCash').textContent = cash.toLocaleString()
+      const shelf = document.getElementById('shopShelf')
+      shelf.innerHTML = ''
+      const list = SHOP.filter(i => i.cat === shopCat)
+      shelf.style.gridTemplateColumns = list.length === 4 ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)'
+
+      list.forEach(it => {
+        const isO = owned.has(it.id)
+        const isE = equipped[it.cat] === it.id
+        const el = document.createElement('article')
+        el.className = `product-card ${isE ? 'equipped' : ''}`
+
+        let actionHtml = ''
+        if (isO) {
+          if (it.cat === 'gear') {
+            actionHtml = `<button class="shop-btn" disabled>已拥有 · 生效中</button>`
+          } else if (isE) {
+            actionHtml = `<button class="shop-btn" disabled>${it.cat === 'house' ? '当前居住中' : '当前出勤中'}</button>`
+          } else {
+            actionHtml = `<button class="shop-btn equip" data-eq="${it.id}">${it.cat === 'house' ? '搬入居住' : '设为出勤'}</button>`
+          }
+        } else if (cash < it.price) {
+          actionHtml = `<button class="shop-btn" disabled>差 ¥${(it.price - cash).toLocaleString()}</button>`
+        } else if (pendingId === it.id) {
+          actionHtml = `
+            <div style="display:flex;gap:6px;">
+              <button class="shop-btn" style="padding:7px 10px;" data-can="1">取消</button>
+              <button class="shop-btn confirm" data-ok="${it.id}">确认付款</button>
+            </div>
+          `
+        } else {
+          actionHtml = `<button class="shop-btn buy" data-buy="${it.id}">${it.cat === 'house' ? '支付首付' : '全款购入'}</button>`
+        }
+
+        el.innerHTML = `
+          <div>
+            <div class="product-media ${it.mediaClass}">
+              <img src="${it.img}" alt="${it.name}">
+              <span class="media-corner-badge ${isE ? 'live' : ''}">
+                ${isE ? (it.cat === 'house' ? '● 当前居住' : '● 当前出勤') : it.badge}
+              </span>
+              <span class="media-sub-price">${it.priceNote}</span>
+            </div>
+            <div class="product-body">
+              <div>
+                <h4>${it.name}</h4>
+                <p class="product-tagline">${it.tag}</p>
+              </div>
+              <div class="product-specs">${it.specs.map(s => `<span>${s}</span>`).join('')}</div>
+            </div>
+          </div>
+          <div class="product-foot">
+            <div class="product-price-block">
+              <small>${it.price === 0 ? '当前状态' : (pendingId === it.id ? `购后剩 ¥${(cash - it.price).toLocaleString()}` : '广州参考价')}</small>
+              <strong class="${it.price === 0 ? 'free' : ''}">${it.priceLabel}</strong>
+            </div>
+            ${actionHtml}
+          </div>
+        `
+        shelf.appendChild(el)
+      })
+    }
+
+    document.getElementById('shopDemoWallet').addEventListener('click', e => {
+      const b = e.target.closest('button[data-cash]')
+      if (!b) return
+      cash = Number(b.dataset.cash)
+      pendingId = null
+      document.querySelectorAll('#shopDemoWallet button').forEach(x => x.classList.toggle('active', x === b))
+      renderShop()
+    })
+
+    document.getElementById('shopBookmarks').addEventListener('click', e => {
+      const b = e.target.closest('button')
+      if (!b) return
+      shopCat = b.dataset.cat; pendingId = null
+      document.querySelectorAll('#shopBookmarks button').forEach(x => x.classList.toggle('active', x === b))
+      renderShop()
+    })
+    document.getElementById('shopShelf').addEventListener('click', e => {
+      const b = e.target.closest('button')
+      if (!b) return
+      if (b.dataset.buy) { pendingId = b.dataset.buy; renderShop() }
+      else if (b.dataset.can) { pendingId = null; renderShop() }
+      else if (b.dataset.ok) {
+        const it = SHOP.find(x => x.id === b.dataset.ok)
+        if (it && cash >= it.price) {
+          cash -= it.price; owned.add(it.id)
+          if (it.cat !== 'gear') equipped[it.cat] = it.id
+          pendingId = null; renderShop()
+        }
+      } else if (b.dataset.eq) {
+        const it = SHOP.find(x => x.id === b.dataset.eq)
+        if (it) { equipped[it.cat] = it.id; renderShop() }
+      }
+    })
+    renderShop()
+
+    /* ===== 5. 局内虚拟手机与广州印刷折页地图 ===== */
+    document.querySelectorAll('#ingameSubTabs button').forEach(b => {
+      b.addEventListener('click', () => {
+        const k = b.dataset.ig
+        document.querySelectorAll('#ingameSubTabs button').forEach(x => x.classList.toggle('active', x === b))
+        document.getElementById('ig-riderPhone').style.display = k === 'riderPhone' ? 'flex' : 'none'
+        document.getElementById('ig-taxiPhone').style.display = k === 'taxiPhone' ? 'flex' : 'none'
+        document.getElementById('ig-cityMap').style.display = k === 'cityMap' ? 'flex' : 'none'
+      })
+    })
+
+    // 5A 骑手手机多单勾选
+    const RIDER_OFFERS = [
+      { id: 'o1', tag: '顺路大厅', fee: 12, store: '小满面馆（石牌东）', dest: '天河城写字楼 18F · 有电梯', dist: '1.3km · 预计 9 分', warn: '' },
+      { id: 'o2', tag: '爬楼加价', fee: 16, store: '炳胜烧腊档', dest: '石牌村 7 巷 6 楼 · 无电梯（耗体 12）', dist: '0.9km · 预计 11 分', warn: '无电梯' },
+      { id: 'o3', tag: '跨江高价', fee: 24, store: '太古汇喜茶', dest: '猎德花园西门取餐柜', dist: '2.8km · 预计 16 分', warn: '' },
+    ]
+    const pickedOrders = new Set()
+    function renderRiderPhone() {
+      const body = document.getElementById('riderPhoneBody')
+      body.innerHTML = ''
+      RIDER_OFFERS.forEach(o => {
+        const sel = pickedOrders.has(o.id)
+        const card = document.createElement('div')
+        card.className = `app-card ${sel ? 'picked' : ''}`
+        card.style.cursor = 'pointer'
+        card.innerHTML = `
+          <div class="app-card-top">
+            <span class="app-chip ${o.warn ? 'red' : 'green'}">${o.tag}</span>
+            <span class="app-fee">¥${o.fee}</span>
+          </div>
+          <div class="app-route">取：${o.store}<br>送：${o.dest}</div>
+          <div class="app-meta">${o.dist} ${sel ? '· 已勾选 ✓' : '· 点击勾选'}</div>
+        `
+        card.addEventListener('click', () => {
+          if (pickedOrders.has(o.id)) pickedOrders.delete(o.id); else pickedOrders.add(o.id)
+          renderRiderPhone()
+        })
+        body.appendChild(card)
+      })
+      const tot = RIDER_OFFERS.filter(o => pickedOrders.has(o.id)).reduce((s, o) => s + o.fee, 0)
+      document.getElementById('riderQuoteSummary').textContent = pickedOrders.size
+        ? `已选 ${pickedOrders.size} 单 · 预估 ¥${tot} · 路线可行`
+        : '已选 0 单 · 点击卡片组合顺路多单'
+      const btn = document.getElementById('riderAcceptBtn')
+      btn.disabled = pickedOrders.size === 0
+      btn.textContent = pickedOrders.size ? `合并接单 (${pickedOrders.size})` : '确认接单'
+    }
+    document.getElementById('riderAcceptBtn').addEventListener('click', () => {
+      document.getElementById('riderQuoteSummary').textContent = `已接下 ${pickedOrders.size} 单，导航已更新 ✓`
+      pickedOrders.clear()
+      renderRiderPhone()
+    })
+    renderRiderPhone()
+
+    // 5B 网约车手机交互
+    let listening = true
+    document.getElementById('taxiListenToggle').addEventListener('click', e => {
+      listening = !listening
+      e.target.textContent = listening ? '停止听单' : '开启听单'
+      document.getElementById('taxiIsland').textContent = listening ? '听单中 · 广州' : '休息中 · 广州'
+    })
+    document.getElementById('regenRow').addEventListener('click', e => {
+      const b = e.target.closest('button')
+      if (!b) return
+      document.querySelectorAll('#regenRow button').forEach(x => x.classList.toggle('on', x === b))
+      document.getElementById('regenDesc').textContent = b.dataset.lv
+    })
+
+    // 5C 广州折页地图 POI 筛选
+    const MAP_POIS = [
+      { x: 250, y: 120, name: '小满面馆', cat: 'shop', color: '#f5c547' },
+      { x: 430, y: 95, name: '太古汇商圈', cat: 'shop', color: '#f5c547' },
+      { x: 560, y: 185, name: '珠江新城 CBD', cat: 'office', color: '#1e7a5e' },
+      { x: 660, y: 362, name: '琶洲会展', cat: 'office', color: '#1e7a5e' },
+      { x: 340, y: 185, name: '石牌换电柜', cat: 'charge', color: '#2d7cb8' },
+      { x: 210, y: 362, name: '客村换电点', cat: 'charge', color: '#2d7cb8' },
+      { x: 510, y: 95, name: '体育东执勤点', cat: 'police', color: '#c93e32' },
+      { x: 760, y: 185, name: '猎德路口执勤', cat: 'police', color: '#c93e32' },
+    ]
+    function renderMapPois(filter = 'all') {
+      const g = document.getElementById('mapPoiLayer')
+      g.innerHTML = MAP_POIS.filter(p => filter === 'all' || p.cat === filter).map(p => `
+        <g>
+          <circle cx="${p.x}" cy="${p.y}" r="7" fill="${p.color}" stroke="#13393d" stroke-width="2"/>
+          <rect x="${p.x + 10}" y="${p.y - 11}" width="${p.name.length * 12 + 12}" height="20" rx="2" fill="#fbf5e6" stroke="#13393d" stroke-width="1.5"/>
+          <text x="${p.x + 16}" y="${p.y + 3}" fill="#13393d" font-size="11.5" font-weight="800">${p.name}</text>
+        </g>
+      `).join('')
+    }
+    document.getElementById('mapFilters').addEventListener('click', e => {
+      const b = e.target.closest('button')
+      if (!b) return
+      document.querySelectorAll('#mapFilters button').forEach(x => x.classList.toggle('active', x === b))
+      renderMapPois(b.dataset.f)
+    })
+    renderMapPois('all')
+
+    /* ===== 6. 小票 / 账本 / 执勤单 / 尾号核验 ===== */
+    function setDocsSub(d) {
+      document.querySelectorAll('#docsSubTabs button').forEach(b => b.classList.toggle('active', b.dataset.d === d))
+      document.getElementById('doc-receipt').style.display = d === 'receipt' ? 'flex' : 'none'
+      document.getElementById('doc-police').style.display = d === 'police' ? 'block' : 'none'
+      document.getElementById('doc-verify').style.display = d === 'verify' ? 'block' : 'none'
+    }
+    document.querySelectorAll('#docsSubTabs button').forEach(b => b.addEventListener('click', () => setDocsSub(b.dataset.d)))
+
+    const LEDGER = [
+      { day: '周四 晚班', title: '外卖完单 · 9 单结算', note: '含楼层打赏 ¥14', amt: 118 },
+      { day: '周四 午班', title: '执勤罚单 · 体育东路口', note: '未佩戴安全头盔', amt: -20 },
+      { day: '周三 晚班', title: '网约车完单 · 6 单', note: '广汽埃安 Aion Y · 含服务奖', amt: 146 },
+      { day: '周三 日结', title: '日常吃住开销', note: '隆江猪脚饭 + 水电摊销', amt: -35 },
+      { day: '周二 早班', title: '南门岗亭当保安', note: '老何交班固定班薪', amt: 140 },
+      { day: '周一 起步', title: '初始起步资金', note: '搬进石牌东 201 室', amt: 180 },
+    ]
+    document.getElementById('docLedgerRows').innerHTML = LEDGER.map(r => `
+      <div style="display:flex;justify-content:space-between;align-items:baseline;padding:9px 0;border-bottom:1.5px dashed rgba(19,57,61,0.22);font-size:13px;">
+        <div><strong>${r.day} · ${r.title}</strong><div style="font-size:11.5px;color:var(--muted);">${r.note}</div></div>
+        <b style="font-family:var(--font-mono);font-size:14.5px;color:${r.amt >= 0 ? 'var(--jade)' : 'var(--red)'};">${r.amt >= 0 ? '+' : '−'}¥${Math.abs(r.amt)}</b>
+      </div>
+    `).join('')
+    renderAssetTab('sum')
+
+    const RC_DATA = {
+      good: { rows: [['配送费（9单）', '+¥112.00'], ['爬楼打赏', '+¥14.00'], ['换电柜补电', '-¥8.00']], net: '+¥118.00', color: 'var(--jade)', stamp: '落袋为安', ok: true, memo: '「雨停那会儿连着抢到两单写字楼，最后一位顾客还塞了瓶冰红茶。」' },
+      rent: { rows: [['网约车车费（7单）', '+¥214.00'], ['平台车租抽成', '-¥42.00'], ['五星服务奖', '+¥25.00']], net: '+¥197.00', color: 'var(--jade)', stamp: '房租已凑齐', ok: true, memo: '「跑完珠江新城这趟单，兜里的钱终于够交陈叔月底九百块房租了。」' },
+      bad:  { rows: [['配送费（3单）', '+¥34.00'], ['未戴头盔罚单', '-¥20.00'], ['汤面洒漏赔付', '-¥32.00']], net: '-¥18.00', color: 'var(--red)', stamp: '倒贴一班', ok: false, memo: '「紧赶慢赶还是撒了半碗牛腩汤。回去冲个热水澡，明天稳着点骑。」' },
+    }
+    function renderRc(m) {
+      const d = RC_DATA[m]
+      document.getElementById('rcBody').innerHTML = d.rows.map(([k, v]) => `<div class="rc-row"><span>${k}</span><span>${v}</span></div>`).join('')
+      const net = document.getElementById('rcNet'); net.textContent = d.net; net.style.color = d.color
+      document.getElementById('rcMemo').textContent = d.memo
+      const st = document.getElementById('rcStamp'); st.textContent = d.stamp; st.className = `red-stamp ${d.ok ? 'ok' : ''}`
+      const p = document.getElementById('rcPaper'); p.classList.remove('printing'); void p.offsetWidth; p.classList.add('printing')
+    }
+    document.getElementById('rcMoodBtns').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return
+      document.querySelectorAll('#rcMoodBtns button').forEach(x => x.classList.toggle('sun', x === b))
+      renderRc(b.dataset.m)
+    })
+    renderRc('good')
+
+    document.getElementById('policeBtns').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return
+      const st = document.getElementById('policeStamp')
+      if (b.dataset.p === 'pay') {
+        st.textContent = '已签收放行'; st.classList.add('ok')
+        document.getElementById('policeFact').innerHTML = '已缴罚款 <b>¥20</b> 并正确佩戴安全头盔，交警挥手放行。'
+      } else {
+        st.textContent = '警告记录'; st.classList.remove('ok')
+        document.getElementById('policeFact').innerHTML = '交警严肃告知安全第一，耽误 <b>3 分钟</b> 后仍按规定处以 <b>¥20</b> 罚款。'
+      }
+    })
+
+    // 6C 尾号核验
+    let vCode = ''
+    const vSlots = Array.from(document.querySelectorAll('#verifySlots .verify-slot'))
+    function drawV(st = '') {
+      vSlots.forEach((s, i) => {
+        s.textContent = vCode[i] || '·'
+        s.className = 'verify-slot'
+        if (st) s.classList.add(st)
+        else if (i === vCode.length) s.classList.add('active')
+      })
+    }
+    function pushV(k) {
+      if (document.getElementById('verifyOkBox').style.display === 'block') return
+      if (k === 'clear') { vCode = ''; drawV(); return }
+      if (k === 'back') { vCode = vCode.slice(0, -1); drawV(); return }
+      if (vCode.length >= 4) return
+      vCode += k; drawV()
+      if (vCode.length === 4) {
+        if (vCode === '7492') {
+          drawV('ok')
+          document.getElementById('verifyTip').textContent = '尾号 7492 核验通过！'
+          document.getElementById('verifyPad').style.display = 'none'
+          document.getElementById('verifyOkBox').style.display = 'block'
+        } else {
+          drawV('err')
+          document.getElementById('verifyTip').textContent = `尾号 ${vCode} 错误，乘客报的是 7492`
+          setTimeout(() => { vCode = ''; drawV() }, 420)
+        }
+      }
+    }
+    document.getElementById('verifyPad').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (b) pushV(b.dataset.k)
+    })
+    document.getElementById('verifyReset').addEventListener('click', () => {
+      vCode = ''; document.getElementById('verifyPad').style.display = 'grid'
+      document.getElementById('verifyOkBox').style.display = 'none'
+      document.getElementById('verifyTip').textContent = '请输入尾号后四位（支持键盘 0–9，试试输 7492 或输错）'
+      drawV()
+    })
+
+    /* ===== 全局键盘支持 ===== */
+    window.addEventListener('keydown', e => {
+      if (listeningTarget) {
+        e.preventDefault()
+        if (e.key !== 'Escape') {
+          const [gi, ii] = listeningTarget
+          keyState[gi].items[ii][1] = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key
+        }
+        listeningTarget = null
+        renderKeys()
+        return
+      }
+      if (e.key === 'Escape') {
+        if (pauseMask.classList.contains('open')) pauseMask.classList.remove('open')
+        else if (document.getElementById('scene-home').classList.contains('active')) pauseMask.classList.add('open')
+        return
+      }
+      if (document.getElementById('scene-docs').classList.contains('active') && document.getElementById('doc-verify').style.display === 'block') {
+        if (/^[0-9]$/.test(e.key)) { pushV(e.key); return }
+        if (e.key === 'Backspace') { pushV('back'); return }
+      }
+    })
+  </script>
+</body>
+</html>

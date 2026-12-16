@@ -45,7 +45,7 @@
 - 不把客户端上报的收入、赔偿、评价或责任比例当作可信结果；重要结算由服务端规则确认。
 - 修改代码前先阅读调用链、类型和相邻模块。禁止猜字段名、猜接口或用多个可疑字段兜底。
 - 复杂跨模块改动先更新 `docs/execution/` 规划，再实施代码。
-- 凡开发过程中需要新的 3D 美术资源（包括 AI 生图后进 Blender 建模），必须先在 `docs/美术资源需求表.md` 登记使用场景、状态、对应文件路径与一段话 AI 提示词，并严格遵循 `docs/blender-agent-guide.md` 执行；建模完成或版本更新后须同步回写状态与路径。
+- 凡开发过程中需要新的 3D 美术资源（包括 AI 生图后进 Blender 建模），必须先在 `docs/美术资源需求表.md` 登记使用场景、状态、对应文件路径与一段话 AI 提示词，并严格遵循 `docs/blender-agent-guide.md` 执行；需要生成参考图或概念图时，在用户明确要求后调用 `node tools/assets/generate_image.mjs`（渠道 1 `orbitix`）或 `node tools/assets/generate_image_yeelo.mjs`（渠道 2 `yeelo` / `gpt-image-2.6`，支持 `--asset <id> --register --json` 自动读表生图并归档登记，Claude Code 也可使用 `.claude/skills/generate-image/SKILL.md` 技能指引）；建模完成或版本更新后须同步回写状态与路径。
 - 未得到明确授权，不运行 lint、类型检查、测试、构建或浏览器自动化。
 
 ## 文档约定

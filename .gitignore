@@ -4,6 +4,7 @@ dist/
 *.sqlite*
 *.log
 .env*
+api.txt
 .idea/
 .vscode/
 .DS_Store
