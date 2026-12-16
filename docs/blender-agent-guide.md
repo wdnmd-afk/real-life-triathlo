@@ -23,18 +23,46 @@
 ### 1. 需求先登记，再建模（台账硬约束）
 
 - **开发过程中只要产生新 3D 资源需求，必须先在 [`docs/美术资源需求表.md`](美术资源需求表.md) 登记**，写明：资源编号、名称、在哪里使用、当前状态、预期/实际文件路径，以及**一段话完整的 AI 提示词**。
-- 采用“AI 生图 → 拿图进 Blender 建模”流程时，必须由用户提供或确认参考图后再按图建模；**严禁未经批准自动调用任何付费云端生图/图生 3D 接口、开通订阅或扣费**。
+- 采用“AI 生图 → 拿图进 Blender 建模”流程时，可使用项目内置脚本 `tools/assets/generate_image.mjs` 生成参考图或接收用户提供的参考图；**仅可在用户明确要求或确认清单后调用生图接口，严禁未经批准自动批量扣费、开通订阅或调用未授权的第三方付费服务**。
 - 每完成一个版本建模、参考图修订或审核入库，必须同步回写 [`docs/美术资源需求表.md`](美术资源需求表.md) 中的状态、最新版本号和生成文件路径，确保账实一致。
 
 ### 2. Blender 运行与环境隔离规则
 
-- **本机 Blender 路径（当前工作站）**：`E:\blender.exe`（当前验证版本 `5.3.1`；如迁移机器须先核实实际路径）。
+- **本机 Blender 路径（当前工作站）**：`D:\Blender\blender.exe`（当前验证版本 `5.3.1`；如迁移机器须先核实实际路径）。
 - **强制后台独立运行**：所有自动化建模脚本必须且只能在 Blender 独立后台进程执行，并在脚本入口校验 `bpy.app.background`，禁止连接或修改用户正在打开的图形界面工程。
 - **标准执行命令（仓库根目录 PowerShell）**：
 
 ```powershell
-& 'E:\blender.exe' --background --factory-startup --python-exit-code 1 --python tools/assets/<脚本名>.py
+& 'D:\Blender\blender.exe' --background --factory-startup --python-exit-code 1 --python tools/assets/<脚本名>.py
 ```
+
+- **AI 参考图生成命令（OpenAI Images API 格式，Node.js 零依赖，支持双渠道）**：
+  - **渠道 1（`orbitix`，默认）**：`node tools/assets/generate_image.mjs`，自动从 `IMAGE_API_KEY`、`.env.image` 或 `~/.cc-switch/cc-switch.db`（`new.orbitix.site`）读取密钥，默认模型 `gpt-image-2.6-flare`。
+  - **渠道 2（`yeelo`）**：`node tools/assets/generate_image_yeelo.mjs`（或主脚本加 `--channel yeelo`），自动从 `YEELO_IMAGE_API_KEY`、`.env.image` 或本地 `api.txt`（已加入 `.gitignore`）读取配置（`https://demo.yeelo.fun/v1/images/generations`），唯一模型 `gpt-image-2.6`，自动下载 R2 图片并回报剩余积分 `credit.balance`。
+  - 严禁将任何密钥写入仓库代码或文档。
+  - 查看远端可用模型 / 待生图清单：
+  ```sh
+  node tools/assets/generate_image.mjs --models
+  node tools/assets/generate_image_yeelo.mjs --models
+  node tools/assets/generate_image.mjs --list-pending
+  ```
+  - 按资产 ID 自动提取 [`docs/美术资源需求表.md`](美术资源需求表.md) 中的完整提示词生图，并自动归档登记到 `.data/art/references/<分类>/`、`.data/art/<资产编号>/_ref/` 与 `tools/assets/registry.json`（推荐 Agent 调用时附带 `--json`，批量执行前先用 `--dry-run` 核对）：
+  ```sh
+  node tools/assets/generate_image.mjs --asset <资产编号> --register --json
+  node tools/assets/generate_image_yeelo.mjs --asset <资产编号> --register --json
+  ```
+  - 自由提示词生图（UI 图、概念图或补充角度）：
+  ```sh
+  node tools/assets/generate_image.mjs --prompt "<提示词>" --out .data/art/generated/demo.png --size 1024x1024 --json
+  node tools/assets/generate_image_yeelo.mjs --prompt "<提示词>" --out .data/art/generated/demo.png --size 1024x1024 --json
+  ```
+
+- **参考图分类与自动登记命令（Node.js 零依赖）**：
+  - 将 AI 生成的参考图按 `<资产编号>.png` 放入 `.data/art/references/inbox/`（或直接放入对应分类目录 `characters/`、`vehicles/`、`interiors/`、`buildings/`、`facilities/`、`props/`），运行：
+  ```sh
+  node tools/assets/register_ref.mjs --scan
+  ```
+  - 也可单张登记：`node tools/assets/register_ref.mjs --asset <资产编号> --file <图片路径> --angle <视角>`；查看全量进度：`node tools/assets/register_ref.mjs --list`。
 
 - **版本自增不覆盖**：本地生产脚本输出至 `.data/art/<资产编号>/v001/`、`v002/`……每次运行自动检测并递增版本号，**严禁覆盖或删除历史预览版本**，确保每次参考图修订都可前后对比回溯。
 

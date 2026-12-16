@@ -5,25 +5,621 @@
       "version": "v004",
       "role": "building.village",
       "near": "/models/gz-bldg-village/v004/near.glb",
-      "dimensions_m": [11.83, 18.37, 11.7]
+      "dimensions_m": [
+        11.83,
+        18.37,
+        11.7
+      ]
     },
     "gz-bldg-qilou": {
       "version": "v003",
       "role": "building.oldtown",
       "near": "/models/gz-bldg-qilou/v003/near.glb",
-      "dimensions_m": [13.12, 15.86, 11.9]
+      "dimensions_m": [
+        13.12,
+        15.86,
+        11.9
+      ]
     },
     "gz-bldg-haizhu": {
       "version": "v003",
       "role": "building.haizhu",
       "near": "/models/gz-bldg-haizhu/v003/near.glb",
-      "dimensions_m": [16.55, 19.97, 13.14]
+      "dimensions_m": [
+        16.55,
+        19.97,
+        13.14
+      ]
     },
     "gz-bldg-cbd": {
       "version": "v003",
       "role": "building.cbd",
       "near": "/models/gz-bldg-cbd/v003/near.glb",
-      "dimensions_m": [24.4, 67.5, 24.6]
+      "dimensions_m": [
+        24.4,
+        67.5,
+        24.6
+      ]
+    },
+    "gz-tree-banyan": {
+      "version": "v002",
+      "role": "vegetation.banyan",
+      "near": "/models/gz-trees-lingnan/v002/tree-banyan.glb",
+      "dimensions_m": [
+        7.78,
+        8.66,
+        6.77
+      ]
+    },
+    "gz-tree-kapok": {
+      "version": "v002",
+      "role": "vegetation.kapok",
+      "near": "/models/gz-trees-lingnan/v002/tree-kapok.glb",
+      "dimensions_m": [
+        7.15,
+        10.36,
+        7.25
+      ]
+    },
+    "gz-tree-palm": {
+      "version": "v002",
+      "role": "vegetation.palm",
+      "near": "/models/gz-trees-lingnan/v002/tree-palm.glb",
+      "dimensions_m": [
+        5.23,
+        10.64,
+        5.36
+      ]
+    },
+    "gz-car-aion-y": {
+      "version": "v003",
+      "role": "vehicle.taxi_aion_y",
+      "near": "/models/gz-car-aion-y/v003/near.glb",
+      "dimensions_m": [
+        2.16,
+        1.68,
+        4.5
+      ]
+    },
+    "gz-scooter-02": {
+      "version": "v005",
+      "role": "vehicle.scooter_basic",
+      "near": "/models/gz-scooter-02/v005/near.glb",
+      "dimensions_m": [
+        0.81,
+        1.27,
+        1.84
+      ]
+    },
+    "gz-npc-sedan": {
+      "version": "v002",
+      "role": "traffic.sedan",
+      "near": "/models/gz-npc-cars/v002/npc-sedan.glb",
+      "dimensions_m": [
+        1.9,
+        1.48,
+        4.59
+      ]
+    },
+    "gz-npc-suv": {
+      "version": "v002",
+      "role": "traffic.suv",
+      "near": "/models/gz-npc-cars/v002/npc-suv.glb",
+      "dimensions_m": [
+        2.07,
+        1.73,
+        4.88
+      ]
+    },
+    "gz-npc-truck": {
+      "version": "v002",
+      "role": "traffic.truck",
+      "near": "/models/gz-npc-cars/v002/npc-truck.glb",
+      "dimensions_m": [
+        2.29,
+        2.37,
+        6.23
+      ]
+    },
+    "gz-shop-front": {
+      "version": "v003",
+      "role": "poi.shop_front",
+      "near": "/models/gz-shop-front/v003/near.glb",
+      "dimensions_m": [
+        4.06,
+        3.8,
+        2.16
+      ]
+    },
+    "gz-pickup-rack": {
+      "version": "v002",
+      "role": "poi.pickup_rack",
+      "near": "/models/gz-pickup-rack/v002/near.glb",
+      "dimensions_m": [
+        1.21,
+        0.95,
+        0.47
+      ]
+    },
+    "gz-soup-bag": {
+      "version": "v002",
+      "role": "poi.soup_bag",
+      "near": "/models/gz-soup-bag/v002/near.glb",
+      "dimensions_m": [
+        0.29,
+        0.35,
+        0.24
+      ]
+    },
+    "gz-charger-cabinet": {
+      "version": "v001",
+      "role": "poi.charger_cabinet",
+      "near": "/models/gz-charger-cabinet/v001/near.glb",
+      "dimensions_m": [
+        2.92,
+        2.23,
+        1.27
+      ]
+    },
+    "gz-delivery-locker": {
+      "version": "v001",
+      "role": "poi.delivery_locker",
+      "near": "/models/gz-delivery-locker/v001/near.glb",
+      "dimensions_m": [
+        3.5,
+        2.32,
+        1.2
+      ]
+    },
+    "gz-guard-booth": {
+      "version": "v002",
+      "role": "poi.guard_booth",
+      "near": "/models/gz-guard-booth/v002/near.glb",
+      "dimensions_m": [
+        4.09,
+        2.7,
+        2.6
+      ]
+    },
+    "gz-prop-camera-gantry": {
+      "version": "v001",
+      "role": "prop.camera_gantry",
+      "near": "/models/gz-prop-camera-gantry/v001/near.glb",
+      "dimensions_m": [
+        9.74,
+        7.05,
+        1.18
+      ]
+    },
+    "gz-prop-taxi-bay-shelter": {
+      "version": "v001",
+      "role": "facility.taxi_bay_shelter",
+      "near": "/models/gz-prop-taxi-bay-shelter/v001/near.glb",
+      "dimensions_m": [
+        4.7,
+        2.58,
+        1.68
+      ]
+    },
+    "gz-prop-traffic-signal": {
+      "version": "v001",
+      "role": "prop.traffic_signal",
+      "near": "/models/gz-prop-traffic-signal/v001/near.glb",
+      "dimensions_m": [
+        4.9,
+        6.24,
+        0.86
+      ]
+    },
+    "gz-npc-car-byd": {
+      "version": "v001",
+      "role": "traffic.car_byd",
+      "near": "/models/gz-npc-car-byd/v001/near.glb",
+      "dimensions_m": [
+        2.09,
+        1.48,
+        4.59
+      ]
+    },
+    "gz-npc-car-gztaxi": {
+      "version": "v001",
+      "role": "traffic.car_gztaxi",
+      "near": "/models/gz-npc-car-gztaxi/v001/near.glb",
+      "dimensions_m": [
+        2.09,
+        1.65,
+        4.56
+      ]
+    },
+    "gz-npc-car-suv-luxury": {
+      "version": "v001",
+      "role": "traffic.car_suv_luxury",
+      "near": "/models/gz-npc-car-suv-luxury/v001/near.glb",
+      "dimensions_m": [
+        2.27,
+        1.75,
+        4.89
+      ]
+    },
+    "gz-npc-car-tesla": {
+      "version": "v001",
+      "role": "traffic.car_tesla",
+      "near": "/models/gz-npc-car-tesla/v001/near.glb",
+      "dimensions_m": [
+        2.11,
+        1.43,
+        4.57
+      ]
+    },
+    "gz-npc-car-bba": {
+      "version": "v001",
+      "role": "traffic.car_bba",
+      "near": "/models/gz-npc-car-bba/v001/near.glb",
+      "dimensions_m": [
+        2.13,
+        1.47,
+        4.75
+      ]
+    },
+    "gz-npc-car-van": {
+      "version": "v003",
+      "role": "traffic.car_van",
+      "near": "/models/gz-npc-car-van/v003/near.glb",
+      "dimensions_m": [
+        2.07,
+        2.01,
+        4.61
+      ]
+    },
+    "gz-npc-bus-gz": {
+      "version": "v002",
+      "role": "traffic.bus_gz",
+      "near": "/models/gz-npc-bus-gz/v002/near.glb",
+      "dimensions_m": [
+        3.1,
+        3.03,
+        9.61
+      ]
+    },
+    "gz-pax-aunt-fang": {
+      "version": "v002",
+      "role": "character.pax_aunt_fang",
+      "near": "/models/gz-pax-aunt-fang/v002/near.glb",
+      "dimensions_m": [
+        0.68,
+        1.59,
+        0.27
+      ]
+    },
+    "gz-pax-office-chen": {
+      "version": "v002",
+      "role": "character.pax_office_chen",
+      "near": "/models/gz-pax-office-chen/v002/near.glb",
+      "dimensions_m": [
+        0.68,
+        1.74,
+        0.41
+      ]
+    },
+    "gz-npc-scammer": {
+      "version": "v002",
+      "role": "character.npc_scammer",
+      "near": "/models/gz-npc-scammer/v002/near.glb",
+      "dimensions_m": [
+        0.67,
+        1.71,
+        0.28
+      ]
+    },
+    "gz-npc-ebike-rider": {
+      "version": "v002",
+      "role": "traffic.ebike_rider",
+      "near": "/models/gz-npc-ebike-rider/v002/near.glb",
+      "dimensions_m": [
+        0.62,
+        1.55,
+        1.65
+      ]
+    },
+    "gz-street-props": {
+      "version": "v003",
+      "role": "prop.street_lingnan",
+      "near": "/models/gz-street-props/v003/near.glb",
+      "dimensions_m": [
+        8.5,
+        3.94,
+        3.06
+      ]
+    },
+    "gz-helmet-rider": {
+      "version": "v003",
+      "role": "equipment.helmet_rider",
+      "near": "/models/gz-helmet-rider/v003/near.glb",
+      "dimensions_m": [
+        0.27,
+        0.27,
+        0.3
+      ]
+    },
+    "gz-car-econ": {
+      "version": "v001",
+      "role": "vehicle.taxi_econ",
+      "near": "/models/gz-car-econ/v001/near.glb",
+      "dimensions_m": [
+        2.2,
+        1.5,
+        4.62
+      ]
+    },
+    "gz-car-comfort": {
+      "version": "v001",
+      "role": "vehicle.taxi_comfort",
+      "near": "/models/gz-car-comfort/v001/near.glb",
+      "dimensions_m": [
+        2.24,
+        1.49,
+        4.88
+      ]
+    },
+    "gz-car-gt": {
+      "version": "v002",
+      "role": "vehicle.taxi_gt",
+      "near": "/models/gz-car-gt/v002/near.glb",
+      "dimensions_m": [
+        2.26,
+        1.38,
+        4.71
+      ]
+    },
+    "gz-landmark-canton-tower": {
+      "version": "v001",
+      "role": "landmark.canton_tower",
+      "near": "/models/gz-landmark-canton-tower/v001/near.glb",
+      "dimensions_m": [
+        52,
+        224,
+        52
+      ]
+    },
+    "gz-landmark-bridge-liede": {
+      "version": "v001",
+      "role": "landmark.bridge_liede",
+      "near": "/models/gz-landmark-bridge-liede/v001/near.glb",
+      "dimensions_m": [
+        38.6,
+        80.27,
+        134
+      ]
+    },
+    "gz-landmark-bridge-haizhu": {
+      "version": "v001",
+      "role": "landmark.bridge_haizhu",
+      "near": "/models/gz-landmark-bridge-haizhu/v001/near.glb",
+      "dimensions_m": [
+        28.1,
+        15.7,
+        66.3
+      ]
+    },
+    "gz-bldg-mall-tianhe": {
+      "version": "v001",
+      "role": "building.mall_tianhe",
+      "near": "/models/gz-bldg-mall-tianhe/v001/near.glb",
+      "dimensions_m": [
+        27.6,
+        22.6,
+        33.5
+      ]
+    },
+    "gz-bldg-village-gate": {
+      "version": "v001",
+      "role": "building.village_gate",
+      "near": "/models/gz-bldg-village-gate/v001/near.glb",
+      "dimensions_m": [
+        15,
+        9.38,
+        2.55
+      ]
+    },
+    "gz-bldg-metro-exit": {
+      "version": "v002",
+      "role": "building.metro_exit",
+      "near": "/models/gz-bldg-metro-exit/v002/near.glb",
+      "dimensions_m": [
+        4.4,
+        3.63,
+        9.7
+      ]
+    },
+    "gz-prop-ev-supercharger": {
+      "version": "v001",
+      "role": "facility.ev_supercharger",
+      "near": "/models/gz-prop-ev-supercharger/v001/near.glb",
+      "dimensions_m": [
+        4.65,
+        3.23,
+        2.4
+      ]
+    },
+    "gz-prop-bus-stop": {
+      "version": "v001",
+      "role": "facility.bus_stop",
+      "near": "/models/gz-prop-bus-stop/v001/near.glb",
+      "dimensions_m": [
+        6.18,
+        2.73,
+        1.76
+      ]
+    },
+    "gz-prop-road-furniture": {
+      "version": "v002",
+      "role": "prop.road_furniture",
+      "near": "/models/gz-prop-road-furniture/v002/near.glb",
+      "dimensions_m": [
+        7.18,
+        6.82,
+        0.74
+      ]
+    },
+    "gz-prop-road-fence": {
+      "version": "v002",
+      "role": "prop.road_fence",
+      "near": "/models/gz-prop-road-furniture/v002/road-fence.glb",
+      "dimensions_m": [
+        3.18,
+        1.07,
+        0.38
+      ]
+    },
+    "gz-prop-street-lamp": {
+      "version": "v002",
+      "role": "prop.street_lamp",
+      "near": "/models/gz-prop-road-furniture/v002/street-lamp.glb",
+      "dimensions_m": [
+        3.9,
+        6.82,
+        0.44
+      ]
+    },
+    "gz-prop-stone-bollard": {
+      "version": "v002",
+      "role": "prop.stone_bollard",
+      "near": "/models/gz-prop-road-furniture/v002/stone-bollard.glb",
+      "dimensions_m": [
+        0.53,
+        0.67,
+        0.54
+      ]
+    },
+    "gz-prop-flower-planter": {
+      "version": "v002",
+      "role": "prop.flower_planter",
+      "near": "/models/gz-prop-road-furniture/v002/flower-planter.glb",
+      "dimensions_m": [
+        1.48,
+        1.11,
+        0.74
+      ]
+    },
+    "gz-prop-ac-unit": {
+      "version": "v003",
+      "role": "prop.ac_unit",
+      "near": "/models/gz-street-props/v003/ac-unit.glb",
+      "dimensions_m": [
+        0.84,
+        0.94,
+        0.38
+      ]
+    },
+    "gz-prop-water-barrier": {
+      "version": "v003",
+      "role": "prop.water_barrier",
+      "near": "/models/gz-street-props/v003/water-barrier.glb",
+      "dimensions_m": [
+        1.48,
+        0.92,
+        0.44
+      ]
+    },
+    "gz-prop-traffic-cone": {
+      "version": "v003",
+      "role": "prop.traffic_cone",
+      "near": "/models/gz-street-props/v003/traffic-cone.glb",
+      "dimensions_m": [
+        0.36,
+        0.72,
+        0.36
+      ]
+    },
+    "gz-prop-qilou-arch": {
+      "version": "v003",
+      "role": "prop.qilou_arch",
+      "near": "/models/gz-street-props/v003/qilou-arch.glb",
+      "dimensions_m": [
+        3.96,
+        3.94,
+        3.06
+      ]
+    },
+    "gz-pax-lady-lin": {
+      "version": "v001",
+      "role": "character.pax_lady_lin",
+      "near": "/models/gz-pax-lady-lin/v001/near.glb",
+      "dimensions_m": [
+        0.63,
+        1.62,
+        0.28
+      ]
+    },
+    "gz-pax-uncle-wang": {
+      "version": "v001",
+      "role": "character.pax_uncle_wang",
+      "near": "/models/gz-pax-uncle-wang/v001/near.glb",
+      "dimensions_m": [
+        0.67,
+        1.65,
+        0.27
+      ]
+    },
+    "gz-pax-youth-qiang": {
+      "version": "v001",
+      "role": "character.pax_youth_qiang",
+      "near": "/models/gz-pax-youth-qiang/v001/near.glb",
+      "dimensions_m": [
+        0.67,
+        1.72,
+        0.28
+      ]
+    },
+    "gz-pax-mom-su": {
+      "version": "v001",
+      "role": "character.pax_mom_su",
+      "near": "/models/gz-pax-mom-su/v001/near.glb",
+      "dimensions_m": [
+        0.62,
+        1.6,
+        0.3
+      ]
+    },
+    "gz-npc-pedestrian": {
+      "version": "v001",
+      "role": "traffic.npc_pedestrian",
+      "near": "/models/gz-npc-pedestrian/v001/near.glb",
+      "dimensions_m": [
+        0.68,
+        1.73,
+        0.28
+      ]
+    },
+    "gz-npc-ped-01": {
+      "version": "v001",
+      "role": "traffic.npc_ped_01",
+      "near": "/models/gz-npc-pedestrian/v001/npc-ped-01.glb",
+      "dimensions_m": [
+        0.68,
+        1.73,
+        0.28
+      ]
+    },
+    "gz-npc-ped-02": {
+      "version": "v001",
+      "role": "traffic.npc_ped_02",
+      "near": "/models/gz-npc-pedestrian/v001/npc-ped-02.glb",
+      "dimensions_m": [
+        0.68,
+        1.73,
+        0.28
+      ]
+    },
+    "gz-npc-ped-03": {
+      "version": "v001",
+      "role": "traffic.npc_ped_03",
+      "near": "/models/gz-npc-pedestrian/v001/npc-ped-03.glb",
+      "dimensions_m": [
+        0.68,
+        1.73,
+        0.28
+      ]
     }
   }
 }

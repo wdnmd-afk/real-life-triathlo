@@ -654,6 +654,42 @@ select([root, *root.children_recursive])
 bpy.ops.export_scene.gltf(filepath=str(glb), export_format='GLB', use_selection=True,
                           export_yup=True, export_animations=False, export_apply=True)
 
+# 生成符合 docs/blender-agent-guide.md 性能红线（<= 25,000 面）的运行时轻量化版本 scooter-02-near.glb，
+# 完整保留全部 7 个运动枢轴、材质与骑手挂点。
+near_glb = out / 'scooter-02-near.glb'
+for ob in list(root.children_recursive):
+    if ob.type != 'MESH':
+        continue
+    ob.data.calc_loop_triangles()
+    tri_count = len(ob.data.loop_triangles)
+    if tri_count > 1200:
+        mod = ob.modifiers.new('RuntimeDecimate', 'DECIMATE')
+        mod.decimate_type = 'COLLAPSE'
+        mod.ratio = 0.34
+        mod.use_collapse_triangulate = True
+        select([ob])
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+bpy.context.view_layer.update()
+select([root, *root.children_recursive])
+bpy.ops.export_scene.gltf(filepath=str(near_glb), export_format='GLB', use_selection=True,
+                          export_yup=True, export_animations=False, export_apply=True)
+
+# 校验运行时轻量化版本指标并产出核对预览图。
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+bpy.ops.import_scene.gltf(filepath=str(near_glb))
+bpy.context.view_layer.update()
+near_meshes = [ob for ob in scene.objects if ob.type == 'MESH']
+for ob in near_meshes:
+    ob.data.calc_loop_triangles()
+near_points = [ob.matrix_world @ v.co for ob in near_meshes for v in ob.data.vertices]
+near_lo_z = min(p[2] for p in near_points)
+near_tris = sum(len(ob.data.loop_triangles) for ob in near_meshes)
+near_pivots = sorted(ob.name for ob in scene.objects if ob.type == 'EMPTY')
+camera_near = studio()
+scene.render.filepath = str(out / 'near-front.png')
+bpy.ops.render.render(write_still=True)
+
 # 使用实际导出件出图，避免误把源场景的效果当成 GLB 的效果。
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -661,6 +697,8 @@ bpy.ops.import_scene.gltf(filepath=str(glb))
 bpy.context.view_layer.update()
 objects = list(scene.objects)
 meshes = [ob for ob in objects if ob.type == 'MESH']
+for ob in meshes:
+    ob.data.calc_loop_triangles()
 points = [ob.matrix_world @ v.co for ob in meshes for v in ob.data.vertices]
 lo = [min(p[i] for p in points) for i in range(3)]
 hi = [max(p[i] for p in points) for i in range(3)]
@@ -668,6 +706,10 @@ report = {
     'blender': bpy.app.version_string,
     'glb_bytes': glb.stat().st_size,
     'triangles': sum(len(ob.data.loop_triangles) for ob in meshes),
+    'near_glb_bytes': near_glb.stat().st_size,
+    'near_triangles': near_tris,
+    'near_lowest_z_m': round(near_lo_z, 5),
+    'near_pivots': near_pivots,
     'meshes': len(meshes),
     'materials': sorted({m.name for ob in meshes for m in ob.data.materials if m}),
     'width_length_height_m': [round(b - a, 4) for a, b in zip(lo, hi)],

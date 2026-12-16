@@ -1,39 +1,62 @@
 {
-  "schema": 1,
-  "updated_at": "2026-12-16",
+  "schema": 2,
+  "updated_at": "2026-12-17",
   "style_direction": "guangzhou-semi-realistic-pbr",
   "reference_root": ".data/art/references/",
-  "assets": [
+  "reference_categories": {
+    "characters": ".data/art/references/characters/",
+    "vehicles": ".data/art/references/vehicles/",
+    "interiors": ".data/art/references/interiors/",
+    "buildings": ".data/art/references/buildings/",
+    "facilities": ".data/art/references/facilities/",
+    "props": ".data/art/references/props/",
+    "inbox": ".data/art/references/inbox/"
+  },
+  "ui_images": [
     {
-      "id": "gz-scooter-02",
-      "title": "02 · 九号基础款外卖电动车",
-      "category": "vehicle",
-      "role": "vehicle.scooter_basic",
-      "style_version": "pbr-v1",
-      "script": "tools/assets/scooter_02.py",
-      "execution_doc": "docs/execution/08-scooter-02.md",
-      "latest_draft_version": "v005",
-      "published_version": null,
-      "status": "draft_approved_pending_mid_lod",
-      "references": [
-        {
-          "id": "ref-v1",
-          "angle": "front-left-3/4",
-          "path": ".data/art/references/gz-scooter-02-ref-v1.png",
-          "asset_copy": ".data/art/gz-scooter-02/_ref/gz-scooter-02-ref-v1.png",
-          "width": 1329,
-          "height": 1183,
-          "bytes": 2432162,
-          "sha256": "5c8f5338d33083d38235ec0c9db4817ca2096b68a92738fef213994ab8f29672",
-          "source": "user_supplied_ai_reference",
-          "usage": "local_3d_modeling_reference_only"
-        }
-      ]
+      "id": "ui-home-hero-sunset",
+      "title": "羊城霓虹落日主首页主视觉背景图",
+      "category": "ui-hero",
+      "path": "client/home/hero-gz-sunset.png",
+      "width": 1672,
+      "height": 941,
+      "bytes": 482184,
+      "sha256": "189265dcbcd98a977a5eaafbfc31aab675b95021dfffa5c73ddb98eb0dc28234",
+      "status": "published_in_client",
+      "usage": "client/home/HomeHub.vue 主首页背景底图"
     },
+    {
+      "id": "ui-legacy-yuchuan-map",
+      "title": "旧版 2D 榆川街区底图（过渡保留）",
+      "category": "ui-legacy-2d",
+      "path": "client/drive/yuchuan.svg",
+      "width": null,
+      "height": null,
+      "bytes": 17309,
+      "sha256": "89dda28c9cb53ce5db31aec3f49aa708c003de76927dc14389c7948f5575516c",
+      "status": "legacy_prototype",
+      "usage": "旧版 2D 街区原型"
+    },
+    {
+      "id": "ui-legacy-south-gate",
+      "title": "旧版 2D 保安南门插画（过渡保留）",
+      "category": "ui-legacy-2d",
+      "path": "client/south-gate.svg",
+      "width": null,
+      "height": null,
+      "bytes": 26363,
+      "sha256": "b49987c678c1a0b83eff19c50875e73f5f9d4456b311f4da9a40535b286102c2",
+      "status": "legacy_prototype",
+      "usage": "client/Gate.vue 旧版保安原型场景"
+    }
+  ],
+  "assets": [
     {
       "id": "gz-bldg-village",
       "title": "石牌东城中村握手楼（6层）",
       "category": "building",
+      "ref_folder": "buildings",
+      "priority": "P0",
       "role": "building.village",
       "style_version": "pbr-v2",
       "script": "tools/assets/gz_buildings.py",
@@ -67,6 +90,8 @@
       "id": "gz-bldg-qilou",
       "title": "老西关岭南骑楼（3层半）",
       "category": "building",
+      "ref_folder": "buildings",
+      "priority": "P0",
       "role": "building.oldtown",
       "style_version": "pbr-v2",
       "script": "tools/assets/gz_buildings.py",
@@ -100,6 +125,8 @@
       "id": "gz-bldg-cbd",
       "title": "珠江新城 CBD 现代玻璃幕墙写字楼",
       "category": "building",
+      "ref_folder": "buildings",
+      "priority": "P0",
       "role": "building.cbd",
       "style_version": "pbr-v2",
       "script": "tools/assets/gz_buildings.py",
@@ -132,6 +159,8 @@
       "id": "gz-bldg-haizhu",
       "title": "海珠客村 90 年代马赛克步梯楼",
       "category": "building",
+      "ref_folder": "buildings",
+      "priority": "P0",
       "role": "building.haizhu",
       "style_version": "pbr-v2",
       "script": "tools/assets/gz_buildings.py",
@@ -158,6 +187,1267 @@
         "中央半凸出公共步梯间塔体（5层错位竖向长条铝合金窗、旧化混凝土挑檐、深绿双开防盗铁门、两级水泥台阶）",
         "左右对称真正内凹式遮阴生活阳台（马赛克半墙、深绿竖向铁艺栏杆、阳台内挂空调机）",
         "首层外窗老式全高铁艺防盗网 + 顶层圆柱水箱与通气排风帽"
+      ]
+    },
+    {
+      "id": "gz-scooter-02",
+      "title": "02 · 九号基础款外卖电动车",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P0",
+      "role": "vehicle.scooter_basic",
+      "style_version": "pbr-v1",
+      "script": "tools/assets/scooter_02.py",
+      "execution_doc": "docs/execution/08-scooter-02.md",
+      "latest_draft_version": "v005",
+      "published_version": null,
+      "status": "draft_approved_pending_mid_lod",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/gz-scooter-02-ref-v1.png",
+          "asset_copy": ".data/art/gz-scooter-02/_ref/gz-scooter-02-ref-v1.png",
+          "width": 1329,
+          "height": 1183,
+          "bytes": 2432162,
+          "sha256": "5c8f5338d33083d38235ec0c9db4817ca2096b68a92738fef213994ab8f29672",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-car-aion-y",
+      "title": "平台网约车（广汽埃安 Aion Y）",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P0",
+      "role": "vehicle.taxi_aion_y",
+      "style_version": "pbr-v1",
+      "script": "tools/assets/car_aion_y.py",
+      "execution_doc": "docs/execution/07-home-garage-and-vehicles.md",
+      "latest_draft_version": "v003",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": []
+    },
+    {
+      "id": "gz-char-male",
+      "title": "玩家男性角色（含默认服装）",
+      "category": "character",
+      "ref_folder": "characters",
+      "priority": "P0",
+      "role": "character.player_male",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/char_male.py",
+      "execution_doc": "docs/execution/09-third-person-home.md",
+      "latest_draft_version": "v004",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-apose",
+          "path": ".data/art/references/characters/gz-char-male-ref-v1.png",
+          "asset_copy": ".data/art/gz-char-male/_ref/gz-char-male-ref-v1.png",
+          "width": 1086,
+          "height": 1448,
+          "bytes": 1982399,
+          "sha256": "c154c074ce630484d041fe7bee2a4358a446d94d977f40050bfd1534e6dfcc5f",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-char-female",
+      "title": "玩家女性角色（含默认服装）",
+      "category": "character",
+      "ref_folder": "characters",
+      "priority": "P0",
+      "role": "character.player_female",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/char_female.py",
+      "execution_doc": "docs/execution/09-third-person-home.md",
+      "latest_draft_version": "v003",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-apose",
+          "path": ".data/art/references/characters/gz-char-female-ref-v1.png",
+          "asset_copy": ".data/art/gz-char-female/_ref/gz-char-female-ref-v1.png",
+          "width": 1500,
+          "height": 2000,
+          "bytes": 1779524,
+          "sha256": "4884046ba5eacafbae9235ecdea5c49b42f5a88dedda8c8384dbf181203386f2",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-helmet-rider",
+      "title": "骑手外卖头盔（独立切换件）",
+      "category": "character-prop",
+      "ref_folder": "characters",
+      "priority": "P0",
+      "role": "prop.helmet_rider",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/helmet_rider.py",
+      "execution_doc": "docs/execution/05-rider-delivery-scenes.md",
+      "latest_draft_version": "v003",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/characters/gz-helmet-rider-ref-v1.png",
+          "asset_copy": ".data/art/gz-helmet-rider/_ref/gz-helmet-rider-ref-v1.png",
+          "width": 2000,
+          "height": 2000,
+          "bytes": 2324047,
+          "sha256": "27d9df79457f6fcce28bfd8a6191bfe1d4ab4ce67571291117e93cdced073f36",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-home-201-room",
+      "title": "石牌东 201 室单间与居家家具套件",
+      "category": "interior",
+      "ref_folder": "interiors",
+      "priority": "P0",
+      "role": "interior.home_201_room",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/home_201_room.py",
+      "execution_doc": "docs/execution/09-third-person-home.md",
+      "latest_draft_version": "v002",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "interior-wide",
+          "path": ".data/art/references/interiors/gz-home-201-room-ref-v1.png",
+          "asset_copy": ".data/art/gz-home-201-room/_ref/gz-home-201-room-ref-v1.png",
+          "width": 2000,
+          "height": 1125,
+          "bytes": 2938762,
+          "sha256": "bf7e9da91084e57986c980311c73304e6cd5dea66e7d90a91216f6d1e0713ec6",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-home-201-stair",
+      "title": "握手楼楼梯平台与一楼单元门雨棚",
+      "category": "interior",
+      "ref_folder": "interiors",
+      "priority": "P0",
+      "role": "interior.home_201_stair",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/home_201_stair.py",
+      "execution_doc": "docs/execution/09-third-person-home.md",
+      "latest_draft_version": "v002",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "stair-to-entrance",
+          "path": ".data/art/references/interiors/gz-home-201-stair-ref-v1.png",
+          "asset_copy": ".data/art/gz-home-201-stair/_ref/gz-home-201-stair-ref-v1.png",
+          "width": 2000,
+          "height": 1125,
+          "bytes": 3124838,
+          "sha256": "3fc2672b86105d90157e6e4872410314e976d9e02c197e8f6336b8dd8362046c",
+          "source": "user_supplied_ai_reference",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-shop-front",
+      "title": "广州街坊商铺门面母版（4m 开间）",
+      "category": "shop",
+      "ref_folder": "facilities",
+      "priority": "P0",
+      "role": "shop.front_4m",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/shop_front.py",
+      "execution_doc": "docs/execution/06-ai-semi-realistic-assets.md",
+      "latest_draft_version": "v003",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": []
+    },
+    {
+      "id": "gz-pickup-rack",
+      "title": "双层不锈钢外卖取餐架",
+      "category": "prop",
+      "ref_folder": "props",
+      "priority": "P0",
+      "role": "prop.pickup_rack",
+      "style_version": "pbr-v1",
+      "script": "tools/assets/pickup_rack.py",
+      "execution_doc": "docs/execution/06-ai-semi-realistic-assets.md",
+      "latest_draft_version": "v002",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": []
+    },
+    {
+      "id": "gz-soup-bag",
+      "title": "软质外卖汤面餐袋母版",
+      "category": "prop",
+      "ref_folder": "props",
+      "priority": "P0",
+      "role": "prop.soup_bag",
+      "style_version": "pbr-v1",
+      "script": "tools/assets/soup_bag.py",
+      "execution_doc": "docs/execution/06-ai-semi-realistic-assets.md",
+      "latest_draft_version": "v002",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": []
+    },
+    {
+      "id": "gz-scooter-03",
+      "title": "九号长续航款外卖电动车",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P1",
+      "role": "vehicle.scooter_longrange",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/scooter_03.py",
+      "execution_doc": "docs/execution/07-home-garage-and-vehicles.md",
+      "latest_draft_version": null,
+      "published_version": null,
+      "status": "pending_reference",
+      "references": []
+    },
+    {
+      "id": "gz-scooter-04",
+      "title": "九号稳送款外卖电动车",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P1",
+      "role": "vehicle.scooter_stable",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/scooter_04.py",
+      "execution_doc": "docs/execution/07-home-garage-and-vehicles.md",
+      "latest_draft_version": null,
+      "published_version": null,
+      "status": "pending_reference",
+      "references": []
+    },
+    {
+      "id": "gz-car-econ",
+      "title": "自有经济型纯电网约车",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P1",
+      "role": "vehicle.taxi_econ",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/player_cars_upgrade.py",
+      "execution_doc": "docs/execution/07-home-garage-and-vehicles.md",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-car-econ-ref-v1.png",
+          "asset_copy": ".data/art/gz-car-econ/_ref/gz-car-econ-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1699869,
+          "sha256": "fd537ea18ac29e1ea2decc954aba5ba1c565fd59c8cefe58b060d4e33bf72d6d",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-car-comfort",
+      "title": "自有舒适型纯电网约车",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P1",
+      "role": "vehicle.taxi_comfort",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/player_cars_upgrade.py",
+      "execution_doc": "docs/execution/07-home-garage-and-vehicles.md",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-car-comfort-ref-v1.png",
+          "asset_copy": ".data/art/gz-car-comfort/_ref/gz-car-comfort-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1717035,
+          "sha256": "336f2750fe3e06ec665f33d2973eb30e6d9b6a092ba47998f79aafbab4bdcd8e",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-charger-cabinet",
+      "title": "街边共享换电柜",
+      "category": "facility",
+      "ref_folder": "facilities",
+      "priority": "P1",
+      "role": "facility.charger_cabinet",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/charger_cabinet.py",
+      "execution_doc": "docs/execution/07-home-garage-and-vehicles.md",
+      "latest_draft_version": null,
+      "published_version": null,
+      "status": "pending_reference",
+      "references": []
+    },
+    {
+      "id": "gz-guard-booth",
+      "title": "社区保安岗亭与红塑料凳",
+      "category": "facility",
+      "ref_folder": "facilities",
+      "priority": "P1",
+      "role": "facility.guard_booth",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/guard_booth.py",
+      "execution_doc": "docs/blender-agent-guide.md",
+      "latest_draft_version": null,
+      "published_version": null,
+      "status": "pending_reference",
+      "references": []
+    },
+    {
+      "id": "gz-delivery-locker",
+      "title": "智能外卖取餐柜",
+      "category": "facility",
+      "ref_folder": "facilities",
+      "priority": "P1",
+      "role": "facility.delivery_locker",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/delivery_locker.py",
+      "execution_doc": "docs/execution/05-rider-delivery-scenes.md",
+      "latest_draft_version": null,
+      "published_version": null,
+      "status": "pending_reference",
+      "references": []
+    },
+    {
+      "id": "gz-npc-cars",
+      "title": "NPC 简化街面车组（轿车/SUV/厢货）",
+      "category": "vehicle-npc",
+      "ref_folder": "vehicles",
+      "priority": "P2",
+      "role": "traffic.npc_cars",
+      "style_version": "pbr-v1",
+      "script": "tools/assets/npc_cars.py",
+      "execution_doc": "docs/blender-agent-guide.md",
+      "latest_draft_version": "v002",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": []
+    },
+    {
+      "id": "gz-trees-lingnan",
+      "title": "岭南行道树组（细叶榕/红棉/大王椰）",
+      "category": "vegetation",
+      "ref_folder": "props",
+      "priority": "P2",
+      "role": "vegetation.trees_lingnan",
+      "style_version": "pbr-v1",
+      "script": "tools/assets/trees_lingnan.py",
+      "execution_doc": "docs/blender-agent-guide.md",
+      "latest_draft_version": "v002",
+      "published_version": null,
+      "status": "draft_ready_for_publish",
+      "references": []
+    },
+    {
+      "id": "gz-street-props",
+      "title": "示范街区岭南构件套件（空调外机/水马/锥桶/骑楼廊柱）",
+      "category": "prop",
+      "ref_folder": "props",
+      "priority": "P2",
+      "role": "props.street_lingnan",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_street_batch3.py",
+      "execution_doc": "docs/blender-agent-guide.md",
+      "latest_draft_version": "v003",
+      "published_version": "v003",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/props/gz-street-props-ref-v1.png",
+          "asset_copy": ".data/art/gz-street-props/_ref/gz-street-props-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1977162,
+          "sha256": "c406e0f8fe599cdbe4dba88355ed4a06c8f149368f47427ae663ad507b9d011a",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-npc-pedestrian",
+      "title": "街边简模路人组（广州日常市民三款剪影）",
+      "category": "character-npc",
+      "ref_folder": "characters",
+      "priority": "P2",
+      "role": "traffic.npc_pedestrian",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_characters_batch3.py",
+      "execution_doc": "docs/blender-agent-guide.md",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-apose",
+          "path": ".data/art/references/characters/gz-npc-pedestrian-ref-v1.png",
+          "asset_copy": ".data/art/gz-npc-pedestrian/_ref/gz-npc-pedestrian-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1875146,
+          "sha256": "2211886bebefbd49ba05e2e53b5f04e6ddc046561b63e1b4b10281a711428075",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-car-gt",
+      "title": "珠城高配新能源轿跑 GT（小米 SU7 / 保时捷 Taycan 风格）",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P2",
+      "role": "vehicle.car-gt",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/player_cars_upgrade.py",
+      "execution_doc": "",
+      "latest_draft_version": "v002",
+      "published_version": "v002",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-car-gt-ref-v1.png",
+          "asset_copy": ".data/art/gz-car-gt/_ref/gz-car-gt-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1630286,
+          "sha256": "75353598bc69d1c0fc898f5040c65143fc1eca169924ed97c64f136539a2509d",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-npc-car-byd",
+      "title": "比亚迪秦 PLUS / 轩逸风格日常网约三厢车",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P2",
+      "role": "vehicle.npc-car-byd",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_npc_fleet.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-npc-car-byd-ref-v1.png",
+          "asset_copy": ".data/art/gz-npc-car-byd/_ref/gz-npc-car-byd-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1514606,
+          "sha256": "95031496358b7bb33b5b703ce74f86bf87941e62c849080bb795bc451eccc574",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-npc-car-tesla",
+      "title": "特斯拉 Model 3 / Model Y 极简纯电车风格",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P2",
+      "role": "vehicle.npc-car-tesla",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_npc_fleet.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-npc-car-tesla-ref-v1.png",
+          "asset_copy": ".data/art/gz-npc-car-tesla/_ref/gz-npc-car-tesla-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1654726,
+          "sha256": "074fa039729911886ff6d7a73095e8644ab976813217e5c9f299ab04fc270dcf",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-npc-car-suv-luxury",
+      "title": "理想 / 问界风格中大型新能源家用 SUV",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P2",
+      "role": "vehicle.npc-car-suv-luxury",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_npc_fleet.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-npc-car-suv-luxury-ref-v1.png",
+          "asset_copy": ".data/art/gz-npc-car-suv-luxury/_ref/gz-npc-car-suv-luxury-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1488831,
+          "sha256": "4913f3a503159d3937adbdb441ae8bb7de868be43526ec48cda835292749cf00",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-npc-car-bba",
+      "title": "奔驰 E / 宝马 5 系风格商务豪华轿车",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P2",
+      "role": "vehicle.npc-car-bba",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_npc_fleet.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-npc-car-bba-ref-v1.png",
+          "asset_copy": ".data/art/gz-npc-car-bba/_ref/gz-npc-car-bba-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1822620,
+          "sha256": "9ad50e57178e5045b4209219ba75fbe7e264b22ef0f9327ed8493e2d12913fd9",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-npc-car-gztaxi",
+      "title": "广州街头经典涂装巡游出租车",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P2",
+      "role": "vehicle.npc-car-gztaxi",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_npc_fleet.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-npc-car-gztaxi-ref-v1.png",
+          "asset_copy": ".data/art/gz-npc-car-gztaxi/_ref/gz-npc-car-gztaxi-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1743044,
+          "sha256": "b890b2af4bed1a2a8d484dcf91ee3f6c33160f1c8aa4e8b8f4d3a74284f55462",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-npc-car-van",
+      "title": "五菱宏光 / 依维柯风格城配面包车与微面",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P2",
+      "role": "vehicle.npc-car-van",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_npc_fleet.py",
+      "execution_doc": "",
+      "latest_draft_version": "v003",
+      "published_version": "v003",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-npc-car-van-ref-v1.png",
+          "asset_copy": ".data/art/gz-npc-car-van/_ref/gz-npc-car-van-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1721441,
+          "sha256": "947c5d16e942fe63876c9d89a9125110aef982047805267747fc8bb313410be6",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-npc-bus-gz",
+      "title": "广州纯电动城市公交车（单层）",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P2",
+      "role": "vehicle.npc-bus-gz",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_npc_fleet.py",
+      "execution_doc": "",
+      "latest_draft_version": "v002",
+      "published_version": "v002",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-npc-bus-gz-ref-v1.png",
+          "asset_copy": ".data/art/gz-npc-bus-gz/_ref/gz-npc-bus-gz-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1538629,
+          "sha256": "00886d09a194c88077c6f7712dc1abe1b9ef43ba96c5afb704af97d46e3ac62a",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-landmark-canton-tower",
+      "title": "广州塔「小蛮腰」标志性地标",
+      "category": "building",
+      "ref_folder": "buildings",
+      "priority": "P2",
+      "role": "building.landmark-canton-tower",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/gz_landmarks.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front",
+          "path": ".data/art/references/buildings/gz-landmark-canton-tower-ref-v1.png",
+          "asset_copy": ".data/art/gz-landmark-canton-tower/_ref/gz-landmark-canton-tower-ref-v1.png",
+          "width": 1024,
+          "height": 1536,
+          "bytes": 1429706,
+          "sha256": "20321828f25df7510d23015b946c2ce979adcfe1c4b5fd957adbe9826881baa8",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-landmark-bridge-liede",
+      "title": "猎德大桥独塔双索面贝壳斜拉主塔",
+      "category": "building",
+      "ref_folder": "buildings",
+      "priority": "P2",
+      "role": "building.landmark-bridge-liede",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/gz_landmarks.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/buildings/gz-landmark-bridge-liede-ref-v1.png",
+          "asset_copy": ".data/art/gz-landmark-bridge-liede/_ref/gz-landmark-bridge-liede-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1610471,
+          "sha256": "74bba7e757d01334e06550bab8797292a3f8bdc3c2a8283dda9d19fa11919f43",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-landmark-bridge-haizhu",
+      "title": "海珠桥经典钢铁桁架桥拱模块",
+      "category": "building",
+      "ref_folder": "buildings",
+      "priority": "P2",
+      "role": "building.landmark-bridge-haizhu",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/gz_landmarks.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/buildings/gz-landmark-bridge-haizhu-ref-v1.png",
+          "asset_copy": ".data/art/gz-landmark-bridge-haizhu/_ref/gz-landmark-bridge-haizhu-ref-v1.png",
+          "width": 1536,
+          "height": 1024,
+          "bytes": 1952576,
+          "sha256": "70d2ae88e63b94e2187f41b600c2408add525de35e3970fee6395cb4c1c104b6",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-bldg-mall-tianhe",
+      "title": "天河城 / 珠城现代商业综合体裙楼",
+      "category": "building",
+      "ref_folder": "buildings",
+      "priority": "P2",
+      "role": "building.bldg-mall-tianhe",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/gz_civic_buildings.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-3/4",
+          "path": ".data/art/references/buildings/gz-bldg-mall-tianhe-ref-v1.png",
+          "asset_copy": ".data/art/gz-bldg-mall-tianhe/_ref/gz-bldg-mall-tianhe-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 2018085,
+          "sha256": "4f02c6d32889813068be632d2536e0779ca9e30694b294f3aaad4aa07dc7d850",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-bldg-village-gate",
+      "title": "广州城中村经典岭南牌坊村口",
+      "category": "building",
+      "ref_folder": "buildings",
+      "priority": "P2",
+      "role": "building.bldg-village-gate",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/gz_civic_buildings.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/buildings/gz-bldg-village-gate-ref-v1.png",
+          "asset_copy": ".data/art/gz-bldg-village-gate/_ref/gz-bldg-village-gate-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 2083527,
+          "sha256": "af0042e684b3a5f1c89b679d0c7846d31e9718227dc5dbd57b3aafbb6893bf0f",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-bldg-metro-exit",
+      "title": "广州地铁站现代玻璃钢构出入口",
+      "category": "building",
+      "ref_folder": "buildings",
+      "priority": "P2",
+      "role": "building.bldg-metro-exit",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/gz_civic_buildings.py",
+      "execution_doc": "",
+      "latest_draft_version": "v002",
+      "published_version": "v002",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/buildings/gz-bldg-metro-exit-ref-v1.png",
+          "asset_copy": ".data/art/gz-bldg-metro-exit/_ref/gz-bldg-metro-exit-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1706668,
+          "sha256": "d15866feda78afd085d8b2bb6dfedf71546d939155b1af06846d5bce1969e200",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-prop-camera-gantry",
+      "title": "道路电子监控测速龙门架（电子眼套件）",
+      "category": "prop",
+      "ref_folder": "props",
+      "priority": "P2",
+      "role": "prop.prop-camera-gantry",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_road_facilities.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/props/gz-prop-camera-gantry-ref-v1.png",
+          "asset_copy": ".data/art/gz-prop-camera-gantry/_ref/gz-prop-camera-gantry-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1070109,
+          "sha256": "bc5a1e23ffad5d4016f435822dd4c7ec76db05ee2df4b4b00cca7ebe9289b83e",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-prop-traffic-signal",
+      "title": "广州双排悬臂式交通信号灯杆",
+      "category": "prop",
+      "ref_folder": "props",
+      "priority": "P2",
+      "role": "prop.prop-traffic-signal",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_road_facilities.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/props/gz-prop-traffic-signal-ref-v1.png",
+          "asset_copy": ".data/art/gz-prop-traffic-signal/_ref/gz-prop-traffic-signal-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 864717,
+          "sha256": "0f71c15e5dabc44638f9d130b31054b94eb5b7dc66d67074e928c157c0252070",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-prop-taxi-bay-shelter",
+      "title": "网约车规范港湾候车亭与电子上车牌",
+      "category": "facility",
+      "ref_folder": "facilities",
+      "priority": "P2",
+      "role": "facility.prop-taxi-bay-shelter",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_road_facilities.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/facilities/gz-prop-taxi-bay-shelter-ref-v1.png",
+          "asset_copy": ".data/art/gz-prop-taxi-bay-shelter/_ref/gz-prop-taxi-bay-shelter-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1307504,
+          "sha256": "76abbc19afc1dacdac97a0b114ace05ce909dc4ab2892c5c6a3162d49ff87de6",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-prop-ev-supercharger",
+      "title": "新能源网约车快充站（直流超充桩 + 雨棚）",
+      "category": "facility",
+      "ref_folder": "facilities",
+      "priority": "P2",
+      "role": "facility.prop-ev-supercharger",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_street_batch3.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "side",
+          "path": ".data/art/references/facilities/gz-prop-ev-supercharger-ref-v1.png",
+          "asset_copy": ".data/art/gz-prop-ev-supercharger/_ref/gz-prop-ev-supercharger-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1771371,
+          "sha256": "29bf65068f6e5f15b634e267ea6b423964b7f1acd8161bb72399c2a30c35d0e0",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-prop-road-furniture",
+      "title": "广州道路隔离护栏、路灯与滨江花箱套件",
+      "category": "prop",
+      "ref_folder": "props",
+      "priority": "P2",
+      "role": "prop.prop-road-furniture",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_street_batch3.py",
+      "execution_doc": "",
+      "latest_draft_version": "v002",
+      "published_version": "v002",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/props/gz-prop-road-furniture-ref-v1.png",
+          "asset_copy": ".data/art/gz-prop-road-furniture/_ref/gz-prop-road-furniture-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1725745,
+          "sha256": "57c6cb4ee70b227a68fb0b8733299fe0aec71438ef39f29cc9a64fafb92cb037",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-prop-bus-stop",
+      "title": "广州现代公交候车亭与垃圾分类箱",
+      "category": "facility",
+      "ref_folder": "facilities",
+      "priority": "P2",
+      "role": "facility.prop-bus-stop",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_street_batch3.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/facilities/gz-prop-bus-stop-ref-v1.png",
+          "asset_copy": ".data/art/gz-prop-bus-stop/_ref/gz-prop-bus-stop-ref-v1.png",
+          "width": 1275,
+          "height": 1233,
+          "bytes": 1630277,
+          "sha256": "5895434c095ba45f370ad70312d60e9e845ac97a18a57aaad577006db376cbe9",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-pax-aunt-fang",
+      "title": "路人甲 · 广州街坊阿姨（方姨原型：拎热豆浆）",
+      "category": "character",
+      "ref_folder": "characters",
+      "priority": "P2",
+      "role": "character.pax-aunt-fang",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_characters_batch1.py",
+      "execution_doc": "",
+      "latest_draft_version": "v002",
+      "published_version": "v002",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-apose",
+          "path": ".data/art/references/characters/gz-pax-aunt-fang-ref-v1.png",
+          "asset_copy": ".data/art/gz-pax-aunt-fang/_ref/gz-pax-aunt-fang-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1366689,
+          "sha256": "30a754d21bdc68d8e32e32da7bef6ea6913e23ea4e24a00a79f921ced7238310",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-pax-office-chen",
+      "title": "路人乙 · 赶高铁商务白领男（陈先生原型）",
+      "category": "character",
+      "ref_folder": "characters",
+      "priority": "P2",
+      "role": "character.pax-office-chen",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_characters_batch1.py",
+      "execution_doc": "",
+      "latest_draft_version": "v002",
+      "published_version": "v002",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-apose",
+          "path": ".data/art/references/characters/gz-pax-office-chen-ref-v1.png",
+          "asset_copy": ".data/art/gz-pax-office-chen/_ref/gz-pax-office-chen-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1317786,
+          "sha256": "589a7b2c137d86d9310be8838b76fd1cac7b8d3a2e7d5f01b8bb1c950d4659e1",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-pax-lady-lin",
+      "title": "路人丙 · 都市通勤白领女（林小姐原型）",
+      "category": "character",
+      "ref_folder": "characters",
+      "priority": "P2",
+      "role": "character.pax-lady-lin",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_characters_batch3.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-apose",
+          "path": ".data/art/references/characters/gz-pax-lady-lin-ref-v1.png",
+          "asset_copy": ".data/art/gz-pax-lady-lin/_ref/gz-pax-lady-lin-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 969336,
+          "sha256": "f089cdb9c79c574860a59efb14dbdcadd660fa174679958fab4153b1254cb4c3",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-pax-uncle-wang",
+      "title": "路人丁 · 老广退休阿伯（王伯原型）",
+      "category": "character",
+      "ref_folder": "characters",
+      "priority": "P2",
+      "role": "character.pax-uncle-wang",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_characters_batch3.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-apose",
+          "path": ".data/art/references/characters/gz-pax-uncle-wang-ref-v1.png",
+          "asset_copy": ".data/art/gz-pax-uncle-wang/_ref/gz-pax-uncle-wang-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1423913,
+          "sha256": "374f7369859db40d633bb2e54e13d6c75fc00a3c61fcc4ea6cc4dc388ee25a8e",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-pax-youth-qiang",
+      "title": "路人戊 · 广府活力街头青年（阿强原型）",
+      "category": "character",
+      "ref_folder": "characters",
+      "priority": "P2",
+      "role": "character.pax-youth-qiang",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_characters_batch3.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-apose",
+          "path": ".data/art/references/characters/gz-pax-youth-qiang-ref-v1.png",
+          "asset_copy": ".data/art/gz-pax-youth-qiang/_ref/gz-pax-youth-qiang-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 913098,
+          "sha256": "2d4fdc3c6c6f5e0b89c57376b4c08ce4481ccc8d7544c4a228595ed1ac36f262",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-pax-mom-su",
+      "title": "路人己 · 温柔宝妈 / 居家女士（苏女士原型）",
+      "category": "character",
+      "ref_folder": "characters",
+      "priority": "P2",
+      "role": "character.pax-mom-su",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_characters_batch3.py",
+      "execution_doc": "",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-apose",
+          "path": ".data/art/references/characters/gz-pax-mom-su-ref-v1.png",
+          "asset_copy": ".data/art/gz-pax-mom-su/_ref/gz-pax-mom-su-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1648328,
+          "sha256": "88a53a327224976eacab28aa678cd63f0cc587483a18b9ab0ba324d8763b0f9d",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-npc-scammer",
+      "title": "路人庚 · 街头碰瓷可疑男子（真实 3D 碰瓷场景专用）",
+      "category": "character",
+      "ref_folder": "characters",
+      "priority": "P2",
+      "role": "character.npc-scammer",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_characters_batch1.py",
+      "execution_doc": "",
+      "latest_draft_version": "v002",
+      "published_version": "v002",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-apose",
+          "path": ".data/art/references/characters/gz-npc-scammer-ref-v1.png",
+          "asset_copy": ".data/art/gz-npc-scammer/_ref/gz-npc-scammer-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1012238,
+          "sha256": "f31cf9717b53cefaa0e0713ff93d2a918b8a7a6e62292691e79f514ebd343ad0",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-npc-ebike-rider",
+      "title": "路人辛 · 街面穿行电动车骑手（车+人一体简模）",
+      "category": "character",
+      "ref_folder": "characters",
+      "priority": "P2",
+      "role": "character.npc-ebike-rider",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/taxi_characters_batch1.py",
+      "execution_doc": "",
+      "latest_draft_version": "v002",
+      "published_version": "v002",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/characters/gz-npc-ebike-rider-ref-v1.png",
+          "asset_copy": ".data/art/gz-npc-ebike-rider/_ref/gz-npc-ebike-rider-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1568072,
+          "sha256": "c4f40f63edec61490a2fa6ced864edd1330b82aeb9d1d122882cec8618c1804c",
+          "source": "ai_api_generated_reference",
+          "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
       ]
     }
   ]
