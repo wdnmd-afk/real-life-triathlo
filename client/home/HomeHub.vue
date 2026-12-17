@@ -5,7 +5,7 @@ import {
   Keyboard, Moon, Package, Pause, RotateCcw, Shield, ShoppingBag, Sparkles, Sun, Wallet, X,
 } from 'lucide-vue-next'
 import { DELIVERY_CONFIG } from '../../shared/delivery'
-import { jobs, rent, slots, week } from '../../shared/game'
+import { jobs, rent, slots, TEMP_DISABLE_PLAY_RESTRICTIONS, week } from '../../shared/game'
 import type { Action, Entry, Game } from '../../shared/game'
 import {
   defaultPlayerAssets,
@@ -51,7 +51,8 @@ watch(() => props.game, next => { gameRef.value = next })
 
 const { shopBusy, shopMsg, shopMsgTone, sendShop } = useShop(gameRef, props.applyGame)
 const { bindings, rebind, resetAll, formatKeyCode } = useKeybindings()
-const { settings: driveSettings, setSteerSensitivity, setSteerReturnSpeed, applyPreset, resetDriveSettings } = useDriveSettings()
+const { settings: driveSettings, setCharacter, setSteerSensitivity, setSteerReturnSpeed, applyPreset, resetDriveSettings } = useDriveSettings()
+const driverChoices = [{ id: 'male', label: '男主角' }, { id: 'female', label: '女主角' }] as const
 const listeningKey = ref<KeyActionId | null>(null)
 const keyNotice = ref('点击任意键帽后按下键盘按键即可重绑，按 Esc 取消；若与现有键位冲突将自动互换。')
 
@@ -80,6 +81,7 @@ const shopItemsInTab = computed(() =>
 )
 
 const riderBlockedReason = computed(() => {
+  if (TEMP_DISABLE_PLAY_RESTRICTIONS) return ''
   if (props.game.riderDaily?.impoundedToday) return '今日因执勤违章 3 次被扣车'
   if (props.game.riderDaily?.suspendedToday) return '今日重伤停工休养中'
   return ''
@@ -87,6 +89,7 @@ const riderBlockedReason = computed(() => {
 
 const licensePoints = computed(() => props.game.driverLicense?.points ?? DRIVER_LICENSE_MAX_POINTS)
 const taxiSuspendDaysLeft = computed(() => {
+  if (TEMP_DISABLE_PLAY_RESTRICTIONS) return 0
   const until = props.game.driverLicense?.suspendedUntilDay ?? null
   if (until === null) return 0
   return Math.max(0, until - props.game.day)
@@ -98,7 +101,7 @@ const taxiBlockedReason = computed(() =>
 )
 
 const rentPercent = computed(() => Math.min(100, Math.round((props.game.cash / rent) * 100)))
-const shiftsFull = computed(() => props.game.shifts >= 2)
+const shiftsFull = computed(() => !TEMP_DISABLE_PLAY_RESTRICTIONS && props.game.shifts >= 2)
 const closing = computed(() => props.game.day === week.length - 1)
 const staminaVal = computed(() => props.game.riderDaily?.stamina ?? DELIVERY_CONFIG.staminaMax)
 
@@ -368,7 +371,7 @@ onUnmounted(() => {
             <div>
               <div class='menu-entry-title'>按键设置</div>
               <div class='menu-entry-desc'>
-                电脑键鼠自定义改键 · 驾驶 / 外卖快捷 / 视角操控
+                驾驶角色 · 方向盘手感 · 键鼠快捷键
               </div>
             </div>
           </div>
@@ -813,14 +816,28 @@ onUnmounted(() => {
       <div class='home-modal' role='dialog' aria-label='电脑端按键设置'>
         <div class='home-modal-head'>
           <div>
-            <h2 style='display:inline'>按键设置 · 电脑键鼠自定义</h2>
+            <h2 style='display:inline'>按键设置 · 驾驶与骑行</h2>
             <small>自动保存至本机浏览器，外卖与驾驶操作即时读取</small>
           </div>
           <button class='home-icon-btn' @click='closePanel'><X :size='15'/> 关闭</button>
         </div>
 
         <div class='home-modal-body'>
-          <!-- 车辆方向盘灵敏度设置（自动持久并实时同步至 3D 网约车） -->
+          <div class='home-steer-box'>
+            <div class='hsb-head'>
+              <div>
+                <h3>驾驶角色</h3>
+                <small>骑电动车和开网约车时使用同一角色</small>
+              </div>
+              <div class='hsb-presets' role='group' aria-label='驾驶角色'>
+                <button v-for='choice in driverChoices' :key='choice.id' type='button' class='hsb-preset-btn'
+                  :class='{ active: driveSettings.character === choice.id }'
+                  :aria-pressed='driveSettings.character === choice.id' @click='setCharacter(choice.id)'>
+                  {{ choice.label }}
+                </button>
+              </div>
+            </div>
+          </div>
           <div class='home-steer-box'>
             <div class='hsb-head'>
               <div>

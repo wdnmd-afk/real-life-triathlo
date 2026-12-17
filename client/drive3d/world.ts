@@ -18,6 +18,7 @@ import {
   RIVER_MAX_Z,
   RIVER_MIN_Z,
   roadInfoAt,
+  signalDetailAt,
   signalStateAt,
   WORLD_HALF_X,
   WORLD_HALF_Z,
@@ -32,6 +33,7 @@ import type {
   RoadGrade,
   RoadRouteResult,
   SignalColor,
+  SignalDetail,
 } from '../../shared/gzMap'
 import type { OBB } from './collision3d'
 
@@ -54,6 +56,7 @@ export {
   RIVER_MAX_Z,
   RIVER_MIN_Z,
   roadInfoAt,
+  signalDetailAt,
   signalStateAt,
   WORLD_HALF_X,
   WORLD_HALF_Z,
@@ -68,6 +71,7 @@ export type {
   RoadGrade,
   RoadRouteResult,
   SignalColor,
+  SignalDetail,
 }
 
 export interface GzOrder {

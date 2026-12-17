@@ -6,7 +6,7 @@ import {
   MessageSquare, Pause, RefreshCw, RotateCcw, ShieldAlert, Star, Sun, User, UserCheck, X, Zap,
   ZoomIn, ZoomOut,
 } from 'lucide-vue-next'
-import { slots, week } from '../../shared/game'
+import { slots, TEMP_DISABLE_PLAY_RESTRICTIONS, week } from '../../shared/game'
 import type { Game } from '../../shared/game'
 import { LANE_ZONE_LABEL, ROAD_GRADE_LABEL } from '../../shared/gzMap'
 import type { LaneZone, RoadGrade } from '../../shared/gzMap'
@@ -35,10 +35,11 @@ import { STEER_PRESETS, useDriveSettings } from '../driveSettings'
 import { useKeybindings } from '../keybindings'
 import CornerDock from '../shared-ui/CornerDock.vue'
 import type { DockItem } from '../shared-ui/CornerDock.vue'
+import DriveNoticeWindow from '../shared-ui/DriveNoticeWindow.vue'
 import { SEVERITY_LABEL, ZONE_LABEL } from './collision3d'
 import type { AccidentRecord, ForwardWarning } from './collision3d'
 import { DriveEngine3D } from './physics3d'
-import type { DriveControls, NearbyCameraHint, WeatherMode } from './physics3d'
+import type { DriveControls, NearbyCameraHint, UpcomingSignalHint, WeatherMode } from './physics3d'
 import { ScenarioDirector } from './scenarioDirector'
 import type { RealScenarioKind } from './scenarioDirector'
 import { GuangzhouScene3D } from './scene3d'
@@ -86,6 +87,7 @@ const license = computed<DriverLicenseState>(() => props.game.driverLicense ?? {
   records: [],
 })
 const licenseSuspendDaysLeft = computed(() => {
+  if (TEMP_DISABLE_PLAY_RESTRICTIONS) return 0
   if (license.value.suspendedUntilDay === null) return 0
   return Math.max(0, license.value.suspendedUntilDay - props.game.day)
 })
@@ -118,9 +120,13 @@ if (shift.value) {
 }
 
 const canvasRef = ref<HTMLCanvasElement>()
+const radarCanvasRef = ref<HTMLCanvasElement>()
 const stageBoxRef = ref<HTMLDivElement>()
 const scene3d = shallowRef<GuangzhouScene3D | null>(null)
 const eventModalRef = ref<InstanceType<typeof TaxiEventModal> | null>(null)
+// 小地图旋转模式：默认车头朝上（Heading-Up），贴合真实车载导航体验，可一键切换正北朝上
+const radarHeadingUp = ref(true)
+let lastRadarDrawMs = 0
 
 const cameraMode = ref<CameraMode>('third')
 const weatherMode = ref<WeatherMode>('clear')
@@ -150,7 +156,10 @@ const animProgress = ref(0)
 const activeEvent = ref<TaxiEventPrompt | null>(null)
 const latestReview = ref<{ order: TaxiRideOrder; review: TaxiReview } | null>(null)
 const verifyError = ref('')
-const dispatchCountdown = ref(shift.value?.pendingDispatch ? 15 : 0)
+const DISPATCH_SECONDS = 15
+let dispatchRemaining = shift.value?.pendingDispatch ? DISPATCH_SECONDS : 0
+const dispatchCountdown = ref(dispatchRemaining)
+let dispatchRetryAt = 0
 
 let pendingDropoffOrder: TaxiRideOrder | null = null
 let pendingAlightAfterLostItem = false
@@ -250,11 +259,10 @@ watch(
 )
 
 watch(incomingDispatch, (next, prev) => {
-  if (next && next.id !== prev?.id) {
-    dispatchCountdown.value = 15
-  } else if (!next) {
-    dispatchCountdown.value = 0
-  }
+  if (next?.id === prev?.id) return
+  dispatchRetryAt = 0
+  dispatchRemaining = next ? DISPATCH_SECONDS : 0
+  dispatchCountdown.value = dispatchRemaining
 })
 
 // 打开大地图、虚拟手机、尾号核验或突发事件卡片时暂停驾驶物理；上下车演出期间保持 3D 渲染运行
@@ -349,6 +357,7 @@ const hud = reactive({
   feedback: '',
   directorBanner: '',
   nearbyCamera: null as NearbyCameraHint | null,
+  upcomingSignal: null as UpcomingSignalHint | null,
   warning: null as ForwardWarning | null,
   accidents: [] as AccidentRecord[],
   movingCount: 0,
@@ -937,10 +946,328 @@ const promptText = computed(() => {
     : `空车巡游中 · 按 ${formatKeyCode(bindings.rider_phone)} 打开「接单大厅」抢单`
 })
 
-const radarViewBox = computed(() => {
-  const span = 440
-  return `${hud.playerX - span / 2} ${hud.playerZ - span * 0.36} ${span} ${span * 0.68}`
-})
+function toggleRadarOrientation() {
+  radarHeadingUp.value = !radarHeadingUp.value
+  drawRadarCanvas(true)
+}
+
+/**
+ * 高清车载导航 Canvas 2D 小地图渲染（约 25Hz 节流重绘，显著降低 SVG DOM diff 开销）：
+ * - 完整还原广州八大片区地块纹理、绿化公园、珠江渐变水面与发光堤岸、A/B/C/D 道路分层与桥梁
+ * - 支持车头朝上（Heading-Up）与正北朝上两种模式，平滑跟随车辆位置与航向
+ * - 绘制发光导航路线、实时红绿灯、测速电子眼、带朝向的动态车流/公交车/路人、泊位脉冲圈与乘客坐标
+ */
+function drawRadarCanvas(force = false, route?: DriveEngine3D['roadRoute']) {
+  const cv = radarCanvasRef.value
+  if (!cv) return
+  const now = performance.now()
+  if (!force && now - lastRadarDrawMs < 38) return
+  lastRadarDrawMs = now
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const cssW = cv.clientWidth || 276
+  const cssH = cv.clientHeight || 176
+  const targetW = Math.round(cssW * dpr)
+  const targetH = Math.round(cssH * dpr)
+  if (cv.width !== targetW || cv.height !== targetH) {
+    cv.width = targetW
+    cv.height = targetH
+  }
+  const ctx = cv.getContext('2d')
+  if (!ctx) return
+
+  const s = engine.state
+  const night = props.game.slot === 2
+  const headingUp = radarHeadingUp.value
+  // 随车速动态微缩视距（高速看得更远，低速看清泊位与路边乘客）
+  const speedRatio = Math.min(1, Math.abs(s.speed) / 22)
+  const worldSpan = 300 + speedRatio * 145
+  const scale = cssW / worldSpan
+  const cx = cssW * 0.5
+  // 车头朝上时自车偏下 64%，给前方路况留足导航视野
+  const cy = headingUp ? cssH * 0.64 : cssH * 0.52
+
+  ctx.save()
+  ctx.scale(dpr, dpr)
+
+  // 1. 深邃车载导航底图背景
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, cssH)
+  bgGrad.addColorStop(0, night ? '#0a1220' : '#111a28')
+  bgGrad.addColorStop(1, night ? '#0d1727' : '#162131')
+  ctx.fillStyle = bgGrad
+  ctx.fillRect(0, 0, cssW, cssH)
+
+  // 世界坐标 -> 雷达局部坐标变换（世界 +X 东、+Z 南；车头朝向向量 (sin(yaw), cos(yaw))）
+  // 车头朝上时需将车头向量 (sin(yaw), cos(yaw)) 旋转至屏幕上方 (0, -1)，同时保持“右转地图左转”（顺时针旋转角 = yaw - PI）
+  // 校验：Canvas 2D ctx.rotate(θ) 映射 (x, y) -> (x cosθ - y sinθ, x sinθ + y cosθ)
+  // 当 θ = yaw - PI 时：x' = -sin(yaw)cos(yaw) + cos(yaw)sin(yaw) = 0，y' = -sin^2 - cos^2 = -1（正指屏幕上方）
+  // 当 yaw = PI/2（向东，+X）时 θ = -PI/2（逆时针 90°）：+X（东/车头）转到上方，+Z（南/车右侧）转到右侧！
+  ctx.save()
+  ctx.translate(cx, cy)
+  if (headingUp) {
+    ctx.rotate(s.yaw - Math.PI)
+  }
+  ctx.scale(scale, scale)
+  ctx.translate(-s.x, -s.z)
+
+  // 2. 珠江水面渐变与南北亲水岸线
+  const riverGrad = ctx.createLinearGradient(0, RIVER_MIN_Z, 0, RIVER_MAX_Z)
+  riverGrad.addColorStop(0, '#133d57')
+  riverGrad.addColorStop(0.5, '#195070')
+  riverGrad.addColorStop(1, '#123850')
+  ctx.fillStyle = riverGrad
+  ctx.fillRect(-1800, RIVER_MIN_Z, 3600, RIVER_MAX_Z - RIVER_MIN_Z)
+  ctx.strokeStyle = 'rgba(110, 212, 245, 0.36)'
+  ctx.lineWidth = 2.4
+  ctx.beginPath()
+  ctx.moveTo(-1800, RIVER_MIN_Z)
+  ctx.lineTo(1800, RIVER_MIN_Z)
+  ctx.moveTo(-1800, RIVER_MAX_Z)
+  ctx.lineTo(1800, RIVER_MAX_Z)
+  ctx.stroke()
+
+  // 3. 八大片区真实城市地块与绿化公园轮廓（带微弱立体描边）
+  for (const b of CITY_BLOCKS) {
+    if (Math.abs((b.minX + b.maxX) * 0.5 - s.x) > worldSpan * 1.15 && Math.abs((b.minZ + b.maxZ) * 0.5 - s.z) > worldSpan * 1.15) continue
+    ctx.fillStyle = b.district === 'park'
+      ? '#17382e'
+      : b.district === 'cbd'
+        ? '#1d293d'
+        : b.district === 'village'
+          ? '#27262a'
+          : b.district === 'haizhu'
+            ? '#232333'
+            : '#2a2526'
+    ctx.fillRect(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ)
+    ctx.strokeStyle = b.district === 'park' ? 'rgba(66, 198, 146, 0.24)' : 'rgba(148, 174, 212, 0.14)'
+    ctx.lineWidth = 1.6
+    ctx.strokeRect(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ)
+  }
+
+  // 4. 分层路网绘制：外缘非机动车道/路肩 -> 沥青主路 -> 虚线/中心线
+  ctx.lineCap = 'round'
+  for (const r of ROADS) {
+    const x1 = r.axis === 'x' ? r.start : r.coord
+    const y1 = r.axis === 'x' ? r.coord : r.start
+    const x2 = r.axis === 'x' ? r.end : r.coord
+    const y2 = r.axis === 'x' ? r.coord : r.end
+    ctx.strokeStyle = r.grade === 'D'
+      ? 'rgba(218, 178, 86, 0.72)'
+      : r.hasBikeLane
+        ? '#1f6e62'
+        : '#2b3648'
+    ctx.lineWidth = r.grade === 'D' ? 6.5 : r.width * 0.94
+    ctx.beginPath()
+    ctx.moveTo(x1, y1)
+    ctx.lineTo(x2, y2)
+    ctx.stroke()
+  }
+  for (const r of ROADS) {
+    const x1 = r.axis === 'x' ? r.start : r.coord
+    const y1 = r.axis === 'x' ? r.coord : r.start
+    const x2 = r.axis === 'x' ? r.end : r.coord
+    const y2 = r.axis === 'x' ? r.coord : r.end
+    ctx.strokeStyle = r.grade === 'D'
+      ? '#4a4332'
+      : r.bridge
+        ? '#586e86'
+        : r.grade === 'A'
+          ? '#39465b'
+          : '#313c4f'
+    ctx.lineWidth = r.grade === 'D' ? 3.5 : r.hasBikeLane ? r.width * 0.68 : r.width * 0.78
+    ctx.beginPath()
+    ctx.moveTo(x1, y1)
+    ctx.lineTo(x2, y2)
+    ctx.stroke()
+
+    // 主干道中央双黄虚线感
+    if (r.grade === 'A' || r.bridge) {
+      ctx.strokeStyle = r.bridge ? 'rgba(255, 226, 138, 0.5)' : 'rgba(242, 198, 92, 0.36)'
+      ctx.lineWidth = 1.1
+      ctx.beginPath()
+      ctx.moveTo(x1, y1)
+      ctx.lineTo(x2, y2)
+      ctx.stroke()
+    }
+  }
+
+  // 5. 发光沿路导航折线（双层外发光 + 亮青绿主线）
+  const pts = engine.hasActiveTarget ? (route ?? engine.roadRoute).points : null
+  if (pts && pts.length >= 2) {
+    const routeColor = effectiveStage.value === 'to_pickup' ? '#20e8aa' : '#ffb838'
+    const routeGlow = effectiveStage.value === 'to_pickup' ? 'rgba(32, 232, 170, 0.28)' : 'rgba(255, 184, 56, 0.28)'
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = routeGlow
+    ctx.lineWidth = 12
+    ctx.beginPath()
+    pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.z) : ctx.lineTo(p.x, p.z)))
+    ctx.stroke()
+
+    ctx.strokeStyle = routeColor
+    ctx.lineWidth = 5.2
+    ctx.beginPath()
+    pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.z) : ctx.lineTo(p.x, p.z)))
+    ctx.stroke()
+  }
+
+  // 6. 实时路口红绿灯 + 测速电子眼图标
+  const axis: 'x' | 'z' = Math.abs(Math.sin(s.yaw)) >= Math.abs(Math.cos(s.yaw)) ? 'x' : 'z'
+  for (const inter of INTERSECTIONS) {
+    if (Math.hypot(inter.x - s.x, inter.z - s.z) > worldSpan * 0.9) continue
+    const sig = signalStateAt(inter, s.elapsed, axis)
+    const sigCol = sig === 'green' ? '#36f28a' : sig === 'yellow' ? '#ffd230' : '#ff4742'
+    ctx.fillStyle = sig === 'green' ? 'rgba(54, 242, 138, 0.24)' : sig === 'yellow' ? 'rgba(255, 210, 48, 0.24)' : 'rgba(255, 71, 66, 0.26)'
+    ctx.beginPath()
+    ctx.arc(inter.x, inter.z, 8.2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = sigCol
+    ctx.beginPath()
+    ctx.arc(inter.x, inter.z, 4.4, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  for (const cam of GZ_TRAFFIC_CAMERAS) {
+    if (cam.kind !== 'speed_line') continue
+    if (Math.hypot(cam.x - s.x, cam.z - s.z) > worldSpan * 0.9) continue
+    ctx.fillStyle = '#0ea5e9'
+    ctx.strokeStyle = '#071320'
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    ctx.roundRect(cam.x - 5.2, cam.z - 5.2, 10.4, 10.4, 2.4)
+    ctx.fill()
+    ctx.stroke()
+  }
+
+  // 7. 周边 POI 地标微标（商铺/超充/地铁感辨识）
+  for (const poi of POIS) {
+    if (Math.hypot(poi.parkX - s.x, poi.parkZ - s.z) > worldSpan * 0.85) continue
+    ctx.fillStyle = poi.kind === 'charger'
+      ? 'rgba(46, 224, 136, 0.78)'
+      : poi.kind === 'shop'
+        ? 'rgba(255, 173, 74, 0.75)'
+        : 'rgba(156, 184, 220, 0.55)'
+    ctx.beginPath()
+    ctx.arc(poi.parkX, poi.parkZ, 3.6, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  // 8. 周边动态车流/公交车/电瓶车/路人（带真实车身朝向的小胶囊，告别呆板大圆点）
+  for (const e of engine.entities) {
+    if (Math.hypot(e.x - s.x, e.z - s.z) > worldSpan * 0.85) continue
+    if (e.category === 'pedestrian') {
+      ctx.fillStyle = '#ffefad'
+      ctx.beginPath()
+      ctx.arc(e.x, e.z, 2.4, 0, Math.PI * 2)
+      ctx.fill()
+      continue
+    }
+    if (e.category === 'roadwork') {
+      ctx.fillStyle = '#ffd046'
+      ctx.fillRect(e.x - 3.6, e.z - 3.6, 7.2, 7.2)
+      continue
+    }
+    if (e.category === 'puddle') {
+      ctx.fillStyle = 'rgba(72, 198, 255, 0.65)'
+      ctx.beginPath()
+      ctx.arc(e.x, e.z, 4.4, 0, Math.PI * 2)
+      ctx.fill()
+      continue
+    }
+    ctx.save()
+    ctx.translate(e.x, e.z)
+    ctx.rotate(-e.yaw)
+    const isBus = e.visual === 'bus'
+    const isParked = e.category === 'parked_car'
+    const isEbike = e.visual === 'ebike'
+    const w = isBus ? 5.2 : isEbike ? 2.2 : 3.6
+    const h = isBus ? 13.5 : isEbike ? 4.4 : 7.2
+    ctx.fillStyle = isBus
+      ? '#4be3b8'
+      : isParked
+        ? 'rgba(168, 176, 198, 0.72)'
+        : isEbike
+          ? '#ffd166'
+          : '#ff7086'
+    ctx.beginPath()
+    ctx.roundRect(-w / 2, -h / 2, w, h, 1.4)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  // 9. 停靠泊位脉冲光环 + 候车乘客青色波纹标
+  const pulse = 0.5 + 0.5 * Math.sin(s.elapsed * 4.5)
+  if (hud.hasTarget) {
+    const tCol = effectiveStage.value === 'to_pickup' ? '#20e8aa' : '#ffb838'
+    ctx.fillStyle = effectiveStage.value === 'to_pickup'
+      ? `rgba(32, 232, 170, ${0.18 + pulse * 0.14})`
+      : `rgba(255, 184, 56, ${0.18 + pulse * 0.14})`
+    ctx.beginPath()
+    ctx.arc(hud.targetX, hud.targetZ, 12 + pulse * 5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = tCol
+    ctx.lineWidth = 2.6
+    ctx.beginPath()
+    ctx.arc(hud.targetX, hud.targetZ, 9.5, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  if (hud.hasPassengerMarker) {
+    ctx.fillStyle = 'rgba(56, 242, 255, 0.28)'
+    ctx.beginPath()
+    ctx.arc(hud.passengerX, hud.passengerZ, 8.5 + pulse * 3, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#38f2ff'
+    ctx.strokeStyle = '#08121c'
+    ctx.lineWidth = 1.8
+    ctx.beginPath()
+    ctx.arc(hud.passengerX, hud.passengerZ, 4.6, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+
+  ctx.restore()
+
+  // 10. 自车位置图标 + 前方探测扇形视野锥（固定绘制在屏幕中心/偏下，车头朝上时始终指向上方）
+  ctx.save()
+  ctx.translate(cx, cy)
+  const carRot = headingUp ? 0 : (-s.yaw + Math.PI)
+  ctx.rotate(carRot)
+
+  // 前方视野光锥
+  const coneGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 38)
+  coneGrad.addColorStop(0, 'rgba(62, 235, 178, 0.34)')
+  coneGrad.addColorStop(1, 'rgba(62, 235, 178, 0)')
+  ctx.fillStyle = coneGrad
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.arc(0, 0, 38, -Math.PI * 0.72, -Math.PI * 0.28)
+  ctx.closePath()
+  ctx.fill()
+
+  // 现代车载导航白色发光箭头
+  ctx.fillStyle = '#ffffff'
+  ctx.strokeStyle = '#091522'
+  ctx.lineWidth = 2.2
+  ctx.beginPath()
+  ctx.moveTo(0, -11.5)
+  ctx.lineTo(8.2, 8.5)
+  ctx.lineTo(0, 3.8)
+  ctx.lineTo(-8.2, 8.5)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+  ctx.restore()
+
+  // 11. 四周微弱渐晕边框，让小地图自然融入 3D 画面
+  const edgeGrad = ctx.createLinearGradient(0, 0, 0, cssH)
+  edgeGrad.addColorStop(0, 'rgba(6, 12, 22, 0.42)')
+  edgeGrad.addColorStop(0.18, 'rgba(6, 12, 22, 0)')
+  edgeGrad.addColorStop(0.82, 'rgba(6, 12, 22, 0)')
+  edgeGrad.addColorStop(1, 'rgba(6, 12, 22, 0.48)')
+  ctx.fillStyle = edgeGrad
+  ctx.fillRect(0, 0, cssW, cssH)
+
+  ctx.restore()
+}
 
 function syncHud() {
   const s = engine.state
@@ -957,14 +1284,16 @@ function syncHud() {
   hud.stars = engine.starRating
   hud.districtName = engine.districtName
   hud.roadName = engine.roadName
-  hud.roadGrade = engine.roadGrade
-  hud.hasBikeLane = engine.roadHasBikeLane
-  hud.laneZone = engine.laneZone
-  hud.chunkX = engine.chunkCoord.cx
-  hud.chunkZ = engine.chunkCoord.cz
-  hud.nearbyStatics = engine.nearbyStaticCount
-  if (scene3d.value) {
-    hud.hotSwapText = scene3d.value.getTaxiHotSwapSummary().text
+  // 调试信息不会参与驾驶或判罚，面板关闭时无需逐帧查询和拼接。
+  if (showHitbox.value) {
+    hud.roadGrade = engine.roadGrade
+    hud.hasBikeLane = engine.roadHasBikeLane
+    hud.laneZone = engine.laneZone
+    const { cx, cz } = engine.chunkCoord
+    hud.chunkX = cx
+    hud.chunkZ = cz
+    hud.nearbyStatics = engine.nearbyStaticCount
+    if (scene3d.value) hud.hotSwapText = scene3d.value.getTaxiHotSwapSummary().text
   }
   hud.hasTarget = engine.hasActiveTarget
   hud.targetX = engine.order.targetX
@@ -981,10 +1310,11 @@ function syncHud() {
     hud.directDistance = 0
   }
 
-  if (engine.hasActiveTarget) {
-    const route = engine.roadRoute
+  // roadRoute 是实时寻路 getter，距离、方向提示和雷达复用同一帧的结果。
+  const route = engine.hasActiveTarget ? engine.roadRoute : undefined
+  if (route) {
     hud.distance = route.distanceMeters
-    hud.routePolyline = route.points.map(p => `${p.x},${p.z}`).join(' ')
+    if (showMap.value) hud.routePolyline = route.points.map(p => `${p.x},${p.z}`).join(' ')
     const nextPt = route.points[1] ?? { x: engine.order.targetX, z: engine.order.targetZ }
     const targetYaw = Math.atan2(nextPt.x - s.x, nextPt.z - s.z)
     let diff = targetYaw - s.yaw
@@ -1004,46 +1334,57 @@ function syncHud() {
   hud.feedback = s.feedback
   hud.directorBanner = director.liveBanner
   hud.nearbyCamera = engine.nearbyCamera
+  hud.upcomingSignal = engine.upcomingSignal
   hud.warning = engine.warning
   hud.accidents = engine.accidents
-  hud.playerX = s.x
-  hud.playerZ = s.z
-  hud.playerYaw = s.yaw
 
   let moving = 0
   let parked = 0
   let peds = 0
-  const dots: { id: string; x: number; z: number; color: string; r: number }[] = []
-  for (const e of engine.entities) {
-    if (e.category === 'traffic') moving++
-    else if (e.category === 'parked_car') parked++
-    else if (e.category === 'pedestrian') peds++
-    dots.push({
-      id: e.id,
-      x: e.x,
-      z: e.z,
-      r: e.category === 'pedestrian' ? 3.2 : e.category === 'parked_car' ? 4.2 : 5.4,
-      color: e.category === 'pedestrian'
-        ? '#fff2c2'
-        : e.category === 'parked_car'
-          ? '#c7b8d6'
-          : e.category === 'puddle'
-            ? '#4cc9ff'
-            : e.category === 'roadwork'
-              ? '#ffd457'
-              : '#ff6680',
+  // 仅当打开 N 键大地图时才组装完整 SVG miniDots/signalDots 数组，日常驾驶中零 Vue 响应式大数组分配
+  if (showMap.value) {
+    hud.playerX = s.x
+    hud.playerZ = s.z
+    hud.playerYaw = s.yaw
+    const dots: { id: string; x: number; z: number; color: string; r: number }[] = []
+    for (const e of engine.entities) {
+      if (e.category === 'traffic') moving++
+      else if (e.category === 'parked_car') parked++
+      else if (e.category === 'pedestrian') peds++
+      dots.push({
+        id: e.id,
+        x: e.x,
+        z: e.z,
+        r: e.category === 'pedestrian' ? 3.2 : e.category === 'parked_car' ? 4.2 : 5.4,
+        color: e.category === 'pedestrian'
+          ? '#fff2c2'
+          : e.category === 'parked_car'
+            ? '#c7b8d6'
+            : e.category === 'puddle'
+              ? '#4cc9ff'
+              : e.category === 'roadwork'
+                ? '#ffd457'
+                : '#ff6680',
+      })
+    }
+    hud.miniDots = dots
+    const axis: 'x' | 'z' = Math.abs(Math.sin(s.yaw)) >= Math.abs(Math.cos(s.yaw)) ? 'x' : 'z'
+    hud.signalDots = INTERSECTIONS.map(inter => {
+      const c = signalStateAt(inter, s.elapsed, axis)
+      return { id: inter.id, x: inter.x, z: inter.z, color: c === 'green' ? '#38f084' : c === 'yellow' ? '#ffd026' : '#ff4036' }
     })
+  } else if (showHitbox.value) {
+    for (const e of engine.entities) {
+      if (e.category === 'traffic') moving++
+      else if (e.category === 'parked_car') parked++
+      else if (e.category === 'pedestrian') peds++
+    }
   }
   hud.movingCount = moving
   hud.parkedCount = parked
   hud.pedCount = peds
-  hud.miniDots = dots
 
-  const axis: 'x' | 'z' = Math.abs(Math.sin(s.yaw)) >= Math.abs(Math.cos(s.yaw)) ? 'x' : 'z'
-  hud.signalDots = INTERSECTIONS.map(inter => {
-    const c = signalStateAt(inter, s.elapsed, axis)
-    return { id: inter.id, x: inter.x, z: inter.z, color: c === 'green' ? '#38f084' : c === 'yellow' ? '#ffd026' : '#ff4036' }
-  })
+  drawRadarCanvas(false, route)
 }
 
 function resolveDriveControl(code: string): ControlKey | null {
@@ -1209,8 +1550,9 @@ let lastTime = 0
 let prevAccidentLen = 0
 
 function tick(now: number) {
-  let seconds = Math.min((now - lastTime) / 1000, 0.08)
-  lastTime = now
+  // 首帧和暂停恢复时，浏览器传入的帧时间戳可能早于 toggleLoop 设置的起点。
+  let seconds = Math.max(0, Math.min((now - lastTime) / 1000, 0.08))
+  lastTime = Math.max(lastTime, now)
   const frameDt = seconds
 
   // 乘客上车 / 下车 3D 步行动画推进
@@ -1369,8 +1711,14 @@ function tick(now: number) {
   // 空车听单：向服务端请求顺路系统派单（驾照停运期间禁止听单）
   if (effectiveStage.value === 'idle' && listening.value && licenseSuspendDaysLeft.value === 0 && !activeEvent.value && !verifyOrder.value) {
     if (incomingDispatch.value) {
-      dispatchCountdown.value = Math.max(0, Number((dispatchCountdown.value - frameDt).toFixed(1)))
-      if (dispatchCountdown.value <= 0) void skipDispatch()
+      // 仅显示时取整。每帧舍入会丢掉不足 50ms 的时间，导致高帧率下派单一直不超时。
+      dispatchRemaining = Math.max(0, dispatchRemaining - frameDt)
+      dispatchCountdown.value = Math.ceil(dispatchRemaining)
+      // 到期时可能正同步车辆，等请求结束再跳过。网络异常时避免每帧重发。
+      if (dispatchRemaining === 0 && !taxiPending.value && now >= dispatchRetryAt) {
+        dispatchRetryAt = now + 2000
+        void skipDispatch()
+      }
     } else if (!dispatchRequestInFlight) {
       nextDispatchTimer -= frameDt
       if (nextDispatchTimer <= 0) {
@@ -1461,6 +1809,9 @@ function toggleLoop(frozen: boolean) {
 let resizeObserver: ResizeObserver | null = null
 
 watch(paused, toggleLoop)
+watch(showMap, open => {
+  if (open) syncHud()
+})
 
 onMounted(() => {
   const canvas = canvasRef.value!
@@ -1517,11 +1868,24 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref='stageBoxRef' class='gta-stage'>
+  <div ref='stageBoxRef' class='gta-stage' :class='{ "is-driving": !paused }'>
     <canvas ref='canvasRef' class='gta-canvas'/>
 
     <!-- 电子监控抓拍瞬时闪光灯特效 -->
     <div v-if='cameraFlash' class='camera-flash-overlay' aria-hidden='true'/>
+
+    <!-- 游戏内统一实时提示窗口（红绿灯倒计时 / 电子眼 / 前方预警 / 行车提示流） -->
+    <DriveNoticeWindow
+      mode='taxi'
+      :speed-kmh='hud.speedKmh'
+      :upcoming-signal='hud.upcomingSignal'
+      :nearby-camera='hud.nearbyCamera'
+      :warning='hud.warning'
+      :live-message='hud.directorBanner || hud.feedback'
+      :live-tone='hud.impactFlash ? "danger" : hud.directorBanner ? "warn" : hud.parked ? "ok" : "info"'
+      :battery-pct='hud.batteryPct'
+      :hidden='showMap || phoneOpen || Boolean(verifyOrder) || Boolean(activeEvent)'
+    />
 
     <!-- 前方 125m 电子监控语音播报胶囊（限速 / 闯红灯 / 压实线预警） -->
     <div
@@ -1774,67 +2138,31 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 左下角：宽幅深色 GPS 跟随雷达 + 沿路折线 + 停靠区与乘客双标 + 三色细状态条 -->
+    <!-- 左下角：广州车载高精 GPS 导航小地图（Canvas 2D 车头朝上/北上切换 + 实时路况 + 三态底条） -->
     <div class='gta-radar-wrap'>
       <div class='gta-radar'>
-        <svg :viewBox='radarViewBox'>
-          <rect x='-1800' y='-1400' width='3600' height='2800' fill='#1c1f27'/>
-          <rect x='-1800' :y='RIVER_MIN_Z' width='3600' :height='RIVER_MAX_Z - RIVER_MIN_Z' fill='#214257'/>
-          <g stroke-linecap='round'>
-            <line v-for='r in ROADS' :key='`rb-${r.id}`'
-              :x1='r.axis === "x" ? r.start : r.coord' :y1='r.axis === "x" ? r.coord : r.start'
-              :x2='r.axis === "x" ? r.end : r.coord' :y2='r.axis === "x" ? r.coord : r.end'
-              :stroke-width='r.width * 0.72' :stroke='r.grade === "D" ? "#9e8a54" : r.hasBikeLane ? "#2b7a6b" : "#3f4654"'/>
-            <line v-for='r in ROADS' :key='r.id'
-              :x1='r.axis === "x" ? r.start : r.coord' :y1='r.axis === "x" ? r.coord : r.start'
-              :x2='r.axis === "x" ? r.end : r.coord' :y2='r.axis === "x" ? r.coord : r.end'
-              :stroke-width='r.hasBikeLane ? r.width * 0.48 : r.width * 0.56' :stroke='r.grade === "D" ? "#b8a369" : r.bridge ? "#667487" : "#495160"'/>
-          </g>
-          <polyline v-if='hud.routePolyline' :points='hud.routePolyline' fill='none' stroke='#c76bff' stroke-width='6.5' stroke-linejoin='round' stroke-linecap='round' opacity='.94'/>
-          <circle v-for='sig in hud.signalDots' :key='sig.id' :cx='sig.x' :cy='sig.z' r='7.2' :fill='sig.color' stroke='#101218' stroke-width='1.8'/>
-          <!-- 路段测速电子眼点位 -->
-          <rect
-            v-for='cam in GZ_TRAFFIC_CAMERAS.filter(c => c.kind === "speed_line")'
-            :key='`rc-${cam.id}`'
-            :x='cam.x - 5'
-            :y='cam.z - 5'
-            width='10'
-            height='10'
-            rx='2'
-            fill='#38bdf8'
-            stroke='#09131e'
-            stroke-width='1.8'
-          />
-          <circle v-for='d in hud.miniDots' :key='d.id' :cx='d.x' :cy='d.z' :r='d.r' :fill='d.color'/>
-          <!-- 路边停靠泊位圈 -->
-          <circle
-            v-if='hud.hasTarget'
-            :cx='hud.targetX'
-            :cy='hud.targetZ'
-            r='14'
-            :fill='effectiveStage === "to_pickup" ? "#22e3a8" : "#f2b632"'
-            fill-opacity='.34'
-            :stroke='effectiveStage === "to_pickup" ? "#22e3a8" : "#f2b632"'
-            stroke-width='3.5'
-          />
-          <!-- 独立乘客站立位置脉冲点（与泊位清晰区分） -->
-          <g v-if='hud.hasPassengerMarker'>
-            <circle :cx='hud.passengerX' :cy='hud.passengerZ' r='11' fill='#38f2ff' fill-opacity='.32'/>
-            <circle :cx='hud.passengerX' :cy='hud.passengerZ' r='5.8' fill='#38f2ff' stroke='#091119' stroke-width='2.2'/>
-          </g>
-          <g :transform='`translate(${hud.playerX} ${hud.playerZ}) rotate(${(-hud.playerYaw * 180) / Math.PI + 180})`'>
-            <polygon points='0,-17 11,12 0,5 -11,12' fill='#ffffff' stroke='#101218' stroke-width='3'/>
-          </g>
-        </svg>
-        <div class='gta-dist'>
+        <canvas ref='radarCanvasRef' class='gta-radar-canvas'/>
+        <!-- 顶栏：当前道路与片区 + 指北/车头朝上切换 -->
+        <div class='gta-radar-top'>
+          <span class='gta-radar-road'>{{ hud.roadName || hud.districtName }}</span>
+          <button
+            type='button'
+            class='gta-radar-mode'
+            :title='radarHeadingUp ? "当前：车头朝上跟随（点击切正北朝上）" : "当前：正北朝上（点击切车头朝上）"'
+            @click='toggleRadarOrientation'
+          >
+            <Compass :size='12'/>{{ radarHeadingUp ? '车头朝上' : '正北' }}
+          </button>
+        </div>
+        <div class='gta-dist' :class='{ active: hud.hasTarget }'>
           <ArrowUp :size='13' :style='{ transform: `rotate(${hud.relativeBearingDeg}deg)` }'/>
-          <span>{{ distanceText }}</span>
+          <span>{{ hud.hasTarget ? distanceText : hud.districtName }}</span>
         </div>
         <div v-if='activeStop' class='gta-radar-curb'>
           <MapPin :size='11'/>{{ effectiveStage === 'to_pickup' ? '泊位' : '下客' }}：{{ activeStop.poiName }}
         </div>
       </div>
-      <div class='gta-bars'>
+      <div class='gta-bars' title='平稳度 / 时速 / 电量'>
         <div class='gta-bar'><i class='green' :style='{ width: `${hud.comfort}%` }'/></div>
         <div class='gta-bar'><i class='blue' :style='{ width: `${Math.min(100, (hud.speedKmh / 80) * 100)}%` }'/></div>
         <div class='gta-bar'><i class='gold' :style='{ width: `${hud.batteryPct}%` }'/></div>
@@ -1895,7 +2223,7 @@ onUnmounted(() => {
     <TaxiEventModal
       ref='eventModalRef'
       :incoming-dispatch='incomingDispatch'
-      :dispatch-countdown='Math.ceil(dispatchCountdown)'
+      :dispatch-countdown='dispatchCountdown'
       :verify-order='verifyOrder'
       :verify-error='verifyError'
       :verify-busy='taxiPending'

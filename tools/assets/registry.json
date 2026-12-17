@@ -427,10 +427,24 @@
       "style_version": "pbr-v2",
       "script": "tools/assets/scooter_03.py",
       "execution_doc": "docs/execution/07-home-garage-and-vehicles.md",
-      "latest_draft_version": null,
-      "published_version": null,
-      "status": "pending_reference",
-      "references": []
+      "latest_draft_version": "v003",
+      "published_version": "v003",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-scooter-03-ref-v1.png",
+          "asset_copy": ".data/art/gz-scooter-03/_ref/gz-scooter-03-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1550625,
+          "sha256": "5f94ff5e5fd0e075c27f91b7455daab3b2187d6910a2072e78ca8a6ccc1e65c7",
+          "source": "ai_api_generated_reference",
+          "model": "yeelo:gpt-image-2.6",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
     },
     {
       "id": "gz-scooter-04",
@@ -442,10 +456,24 @@
       "style_version": "pbr-v2",
       "script": "tools/assets/scooter_04.py",
       "execution_doc": "docs/execution/07-home-garage-and-vehicles.md",
-      "latest_draft_version": null,
-      "published_version": null,
-      "status": "pending_reference",
-      "references": []
+      "latest_draft_version": "v002",
+      "published_version": "v002",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-left-3/4",
+          "path": ".data/art/references/vehicles/gz-scooter-04-ref-v1.png",
+          "asset_copy": ".data/art/gz-scooter-04/_ref/gz-scooter-04-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1781813,
+          "sha256": "f1615a30ea1069f15365e56678e1021b5e1c4697c4ca5b71aadcbb901246631c",
+          "source": "ai_api_generated_reference",
+          "model": "yeelo:gpt-image-2.6",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
     },
     {
       "id": "gz-car-econ",
@@ -1446,6 +1474,64 @@
           "sha256": "c4f40f63edec61490a2fa6ced864edd1330b82aeb9d1d122882cec8618c1804c",
           "source": "ai_api_generated_reference",
           "model": "gpt-image-2.6-flare",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-prop-road-sign-gz",
+      "title": "广州主干道蓝底悬臂式道路指路牌",
+      "category": "prop",
+      "ref_folder": "props",
+      "priority": "P2",
+      "role": "prop.prop-road-sign-gz",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/road_sign_gz.py",
+      "execution_doc": "docs/execution/21-taxi-assets-and-minimap-upgrade.md",
+      "latest_draft_version": "v001",
+      "published_version": "v001",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-right-3/4",
+          "path": ".data/art/references/props/gz-prop-road-sign-gz-ref-v1.png",
+          "asset_copy": ".data/art/gz-prop-road-sign-gz/_ref/gz-prop-road-sign-gz-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 744129,
+          "sha256": "81746e24dcfad7aa178b17536ba680f93510fd4ba5052d0839c711fb2f6f8ec2",
+          "source": "ai_api_generated_reference",
+          "model": "yeelo:gpt-image-2.6",
+          "usage": "local_3d_modeling_reference_only"
+        }
+      ]
+    },
+    {
+      "id": "gz-car-cockpit",
+      "title": "粤A新能源网约车第一人称精模驾驶舱",
+      "category": "vehicle",
+      "ref_folder": "vehicles",
+      "priority": "P2",
+      "role": "vehicle.car-cockpit",
+      "style_version": "pbr-v2",
+      "script": "tools/assets/car_cockpit.py",
+      "execution_doc": "docs/execution/21-taxi-assets-and-minimap-upgrade.md",
+      "latest_draft_version": "v003",
+      "published_version": "v003",
+      "status": "published_in_map",
+      "references": [
+        {
+          "id": "ref-v1",
+          "angle": "front-3/4",
+          "path": ".data/art/references/vehicles/gz-car-cockpit-ref-v1.png",
+          "asset_copy": ".data/art/gz-car-cockpit/_ref/gz-car-cockpit-ref-v1.png",
+          "width": 1254,
+          "height": 1254,
+          "bytes": 1519228,
+          "sha256": "0fac489558ed653df934a9280e1bd72e799af6be859d1db060cf47136945b4ba",
+          "source": "ai_api_generated_reference",
+          "model": "yeelo:gpt-image-2.6",
           "usage": "local_3d_modeling_reference_only"
         }
       ]

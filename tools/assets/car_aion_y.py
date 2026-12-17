@@ -54,7 +54,7 @@ body_paint = material('BodyPaint', 'DCE5EC', metallic=0.40, roughness=0.26, clea
 roof_black = material('Floating roof black', '1B2029', metallic=0.30, roughness=0.24, clearcoat=0.55)
 cladding_dark = material('Cladding plastic', '222730', metallic=0.06, roughness=0.72)
 trim_orange = material('Accent orange', 'E66C29', metallic=0.14, roughness=0.38)
-glass_tint = material('Tinted car glass', '182836', metallic=0.18, roughness=0.07, clearcoat=0.85)
+glass_tint = material('Tinted car glass', '1D3445', metallic=0.12, roughness=0.14, clearcoat=0.55)
 pillar_gloss = material('Gloss pillar black', '13171E', metallic=0.20, roughness=0.18)
 chrome_trim = material('Satin silver', 'B8C4CE', metallic=0.84, roughness=0.24)
 tire_rubber = material('Tire rubber', '1B1D21', metallic=0.0, roughness=0.78)
@@ -129,10 +129,11 @@ def extruded_car_section(name, slices, mat, parent, bevel_w=0.055, bevel_segs=3)
         a, b = j * n, (j + 1) * n
         for i in range(n):
             ni = (i + 1) % n
-            faces.append((a + i, a + ni, b + ni, b + i))
+            # 截面从车头沿 +Y 排列，玻璃采用单面绘制，需要朝外法线。
+            faces.append((a + i, b + i, b + ni, a + ni))
     # 前后端平直封口（交由 Bevel 自动倒出光滑车鼻与车尾圆角）
-    faces.append(tuple(reversed(range(n))))
-    faces.append(tuple(range((len(rings) - 1) * n, len(rings) * n)))
+    faces.append(tuple(range(n)))
+    faces.append(tuple(reversed(range((len(rings) - 1) * n, len(rings) * n))))
 
     ob = make_mesh(name, verts, faces, mat, parent, smooth=False)
     if bevel_w > 0:
@@ -181,7 +182,7 @@ def wheel_assembly(prefix, wx, wy, radius, width, steer_parent=None):
     parent_node = steer_parent if steer_parent is not None else root
     wheel_pivot = link(prefix, pos=(wx, wy, radius), parent=parent_node)
 
-    n_rot = 26
+    n_rot = 36
     hw = width * 0.5
     r_rim = radius * 0.62
     profile = [
@@ -233,6 +234,11 @@ def wheel_assembly(prefix, wx, wy, radius, width, steer_parent=None):
         sz = radius + spoke_r * sin(ang)
         sp = box(f'{prefix}_Spoke_{k}', (hub_x, sy, sz), (0.032, 0.052, r_rim * 0.88), rim_alloy, radius=0.006, parent=wheel_pivot, steps=1)
         sp.rotation_euler.x = ang - pi * 0.5
+        # 分叉轮辐和内圈高光都随车轮滚动，沿用已有铝合金材质。
+        a = ang + 0.21
+        rib = box(f'{prefix}_Fin_{k}', (hub_x, wy + r_rim * 0.66 * cos(a), radius + r_rim * 0.66 * sin(a)),
+                  (0.028, 0.017, r_rim * 0.73), rim_alloy, radius=0.004, parent=wheel_pivot, steps=1)
+        rib.rotation_euler.x = a - pi * 0.5 + 0.28
 
     box(f'{prefix}_HubCap', (wx + side_sign * (hw * 0.64), wy, radius), (0.028, 0.095, 0.095), chrome_trim, radius=0.012, parent=wheel_pivot, steps=2)
 
@@ -259,7 +265,7 @@ wheel_fr = wheel_assembly('Wheel.FR', TRACK_X, FRONT_Y, WHEEL_R, WHEEL_W, steer_
 wheel_rl = wheel_assembly('Wheel.RL', -TRACK_X, REAR_Y, WHEEL_R, WHEEL_W, root)
 wheel_rr = wheel_assembly('Wheel.RR', TRACK_X, REAR_Y, WHEEL_R, WHEEL_W, root)
 
-link('CamFirstPerson', pos=(-0.38, -0.14, 1.42), parent=root)
+link('CamFirstPerson', pos=(0.38, 0.00, 1.42), parent=root)
 
 # 1. 下车身主壳体（精准规整的紧凑 SUV 侧面与立体腰线，无枕头鼓包）
 #    slice = (y, z_bot, z_mid, z_top, hw_bot, hw_mid, hw_top)
@@ -290,15 +296,22 @@ for sx in (-1, 1):
 extruded_car_section('CabinGlass', [
     (-1.22, 0.98, 1.02, 1.05, 0.84, 0.84, 0.82),
     (-0.52, 1.00, 1.32, 1.56, 0.87, 0.82, 0.73),   # 利落大倾角 A 柱与前挡风
-    (1.42,  1.02, 1.34, 1.56, 0.86, 0.81, 0.72),   # 宽敞高顶后排温室
-    (2.14,  1.00, 1.05, 1.08, 0.80, 0.79, 0.76),   # 倾斜后尾窗
+    (1.83,  1.02, 1.34, 1.56, 0.86, 0.81, 0.72),   # 宽敞高顶后排温室
+    (2.17,  1.00, 1.05, 1.08, 0.80, 0.79, 0.76),   # 倾斜后尾窗
 ], glass_tint, root, bevel_w=0.032, bevel_segs=2)
 
 # 两侧黑色 B/C 柱窗框（紧贴侧窗斜度，不突兀外露）
 for sx in (-1, 1):
-    for py in (0.12, 1.06):
-        p_ob = box(f'Pillar_{sx}_{py}', (sx * 0.785, py, 1.31), (0.04, 0.11, 0.48), pillar_gloss, radius=0.008, parent=root, steps=1)
-        p_ob.rotation_euler.y = -sx * 0.20
+    for py in (0.12, 1.06, 1.79):
+        p_ob = box(f'Pillar_{sx}_{py}', (sx * 0.801, py, 1.30), (0.044, 0.11, 0.51), pillar_gloss, radius=0.008, parent=root, steps=1)
+        p_ob.rotation_euler.y = -sx * 0.28
+    box('WindowSill', (sx * 0.878, 0.42, 1.045), (0.038, 2.94, 0.024), chrome_trim, 0.008, root, steps=1)
+    box('Backrest', (sx * 0.38, 0.29, 1.06), (0.47, 0.15, 0.43), cladding_dark, 0.06, root, tilt_x=-0.12)
+    box('Headrest', (sx * 0.38, 0.32, 1.35), (0.235, 0.135, 0.195), cladding_dark, 0.045, root)
+    for py in (-0.94, 0.12, 0.97):
+        for za, zb, xa, xb in [(0.40, 0.72, 0.861, 0.952), (0.72, 1.032, 0.952, 0.903)]:
+            seam = box('DoorSeam', (sx * (xa+xb)/2, py, (za+zb)/2), (0.011, 0.009, zb-za+0.012), cladding_dark, parent=root)
+            seam.rotation_euler.y = sx * (xb-xa)/(zb-za)
 
 # 4. 黑色悬浮式车顶盖（严丝合缝盖住温室顶缘，带尾翼与鲨鱼鳍天线）
 extruded_car_section('FloatingRoof', [
@@ -307,7 +320,11 @@ extruded_car_section('FloatingRoof', [
     (1.48,  1.54, 1.59, 1.62, 0.74, 0.74, 0.70),
     (2.02,  1.49, 1.54, 1.56, 0.70, 0.70, 0.66),
 ], roof_black, root, bevel_w=0.022, bevel_segs=2)
-box('RearSpoiler', (0.0, 2.04, 1.53), (1.38, 0.24, 0.055), roof_black, radius=0.015, parent=root, steps=2, tilt_x=0.14)
+box('RearSpoiler', (0.0, 2.04, 1.53), (1.43, 0.24, 0.065), roof_black, radius=0.018, parent=root, steps=2, tilt_x=0.06)
+for sx in (-1, 1):
+    box('RoofRail', (sx * 0.61, 0.65, 1.63), (0.048, 2.05, 0.046), chrome_trim, 0.018, root, tilt_x=0.006)
+    for py in (-0.30, 1.56):
+        box('RailSupport', (sx * 0.61, py, 1.609), (0.054, 0.21, 0.053), pillar_gloss, 0.016, root)
 box('SharkFin', (0.0, 1.38, 1.645), (0.038, 0.18, 0.055), roof_black, radius=0.010, parent=root, steps=1, tilt_x=-0.16)
 
 # 5. 嵌入式前格栅 + Aion Y 标志性“天使之翼”LED 日行灯（灯芯居前清晰发光，紧贴车鼻不外飘）
@@ -316,9 +333,9 @@ box('FrontOrangeLip', (0.0, -2.23, 0.34), (0.94, 0.05, 0.035), trim_orange, radi
 for sx in (-1, 1):
     # 嵌入式黑色灯腔 + 居前清晰可见的白色眉灯与标志性双垂翼 LED
     box(f'HeadHousing_{sx}', (sx * 0.58, -2.14, 0.76), (0.34, 0.10, 0.10), pillar_gloss, radius=0.014, parent=root, steps=1, tilt_z=-sx * 0.10)
-    box(f'HeadLightMain_{sx}', (sx * 0.58, -2.195, 0.765), (0.30, 0.045, 0.068), drl_led, radius=0.010, parent=root, steps=1, tilt_z=-sx * 0.10)
-    box(f'WingDrlOuter_{sx}', (sx * 0.70, -2.192, 0.63), (0.046, 0.045, 0.22), drl_led, radius=0.008, parent=root, steps=1, tilt_z=-sx * 0.10)
-    box(f'WingDrlInner_{sx}', (sx * 0.62, -2.196, 0.635), (0.038, 0.040, 0.15), drl_led, radius=0.007, parent=root, steps=1, tilt_z=-sx * 0.08)
+    box(f'HeadLightMain_{sx}', (sx * 0.58, -2.215, 0.765), (0.32, 0.045, 0.046), drl_led, radius=0.010, parent=root, steps=1, tilt_z=-sx * 0.10)
+    box(f'WingDrlOuter_{sx}', (sx * 0.70, -2.212, 0.63), (0.042, 0.045, 0.22), drl_led, radius=0.008, parent=root, steps=1, tilt_z=-sx * 0.10)
+    box(f'WingDrlInner_{sx}', (sx * 0.62, -2.216, 0.635), (0.032, 0.040, 0.15), drl_led, radius=0.007, parent=root, steps=1, tilt_z=-sx * 0.08)
 
     # 双侧流线外后视镜
     box(f'MirrorArm_{sx}', (sx * 0.90, -0.78, 1.08), (0.14, 0.05, 0.045), pillar_gloss, radius=0.008, parent=root, steps=1)
@@ -330,8 +347,24 @@ for sx in (-1, 1):
 
 # 6. 紧贴尾门的贯穿式熏黑红尾灯 + 高位刹车灯
 box('TailHousing', (0.0, 2.19, 0.93), (1.56, 0.09, 0.105), pillar_gloss, radius=0.016, parent=root, steps=1)
-box('TailLightBar', (0.0, 2.22, 0.93), (1.50, 0.05, 0.062), tail_led, radius=0.010, parent=root, steps=1)
-box('HighStopLight', (0.0, 2.13, 1.53), (0.36, 0.035, 0.032), tail_led, radius=0.006, parent=root, steps=1)
+box('TailLightBar', (0.0, 2.231, 0.952), (1.51, 0.028, 0.021), tail_led, 0.006, root, steps=1)
+box('HighStopLight', (0.0, 2.158, 1.53), (0.41, 0.02, 0.022), tail_led, 0.005, root, steps=1)
+# 后窗雨刮、尾门压线、牌照底座和分段光带复用车身材质，合并进静态壳体。
+box('WiperPivot', (-0.22, 2.157, 1.103), (0.07, 0.07, 0.052), cladding_dark, 0.015, root)
+box('WiperBlade', (0.055, 2.135, 1.141), (0.58, 0.03, 0.021), pillar_gloss, 0.007, root, tilt_x=-0.55)
+box('HatchLip', (0, 2.229, 0.77), (0.67, 0.038, 0.034), chrome_trim, 0.009, root)
+box('PlateInset', (0, 2.232, 0.62), (0.54, 0.026, 0.175), cladding_dark, 0.01, root)
+box('HatchSeam', (0, 2.226, 0.475), (1.25, 0.016, 0.012), cladding_dark, parent=root)
+box('Diffuser', (0, 2.227, 0.345), (1.14, 0.042, 0.086), rim_dark, 0.016, root)
+box('RearSkid', (0, 2.236, 0.29), (1.05, 0.032, 0.03), chrome_trim, 0.009, root)
+for sx in (-1, 1):
+    for k in range(6):
+        box('TailSegment', (sx * (0.48 + k * 0.045), 2.237, 0.908), (0.031, 0.016, 0.024 + k * 0.004), tail_led, parent=root)
+    box('TailCorner', (sx * 0.75, 2.22, 0.887), (0.044, 0.048, 0.126), tail_led, 0.013, root)
+    box('HatchEdge', (sx * 0.64, 2.229, 0.674), (0.012, 0.012, 0.39), cladding_dark, parent=root).rotation_euler.y = sx * 0.10
+    box('Reflector', (sx * 0.698, 2.231, 0.402), (0.16, 0.026, 0.032), tail_led, 0.008, root)
+    for k in range(3):
+        box('DiffuserFin', (sx * (0.15 + 0.14*k), 2.245, 0.346), (0.022, 0.024, 0.069), pillar_gloss, parent=root)
 
 # 7. 前后独立空白车牌挂点 PlateFront / PlateRear + 标准 UV 车牌面
 def make_plate(empty_name, face_name, pos, facing_front):

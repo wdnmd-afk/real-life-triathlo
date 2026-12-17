@@ -17,6 +17,7 @@ import { roadHeightAt } from './world'
 /** 首批及后续支持自动从 manifest.json 热替换升级的网约车专属 GLB 资产清单 */
 export const TAXI_HOTSWAP_SLOTS = [
   { id: 'gz-prop-camera-gantry', label: '电子眼龙门架' },
+  { id: 'gz-prop-redlight-camera', label: '路口电子警察' },
   { id: 'gz-prop-taxi-bay-shelter', label: '港湾候车亭' },
   { id: 'gz-pax-aunt-fang', label: '方姨' },
   { id: 'gz-pax-office-chen', label: '陈先生' },
@@ -622,40 +623,61 @@ export class TaxiVisuals {
     void this.tryLoadScammerModel()
   }
 
-  /** 1) 热替换 13 处电子监控测速龙门架（gz-prop-camera-gantry） */
+  /** 1) 热替换 13 处电子监控测速龙门架（gz-prop-camera-gantry）与路口电子警察杆（gz-prop-redlight-camera） */
   private async tryUpgradeCameraGantries() {
-    const assetId = 'gz-prop-camera-gantry'
-    if (this.requestedAssetIds.has(assetId)) return
-    this.requestedAssetIds.add(assetId)
+    const gantryId = 'gz-prop-camera-gantry'
+    const redCamId = 'gz-prop-redlight-camera'
+    if (this.requestedAssetIds.has(gantryId)) return
+    this.requestedAssetIds.add(gantryId)
+    this.requestedAssetIds.add(redCamId)
 
-    const tpl = await this.assets.loadSceneTemplate(assetId)
-    if (this.disposed || !tpl) return
+    const [tpl, redTpl] = await Promise.all([
+      this.assets.loadSceneTemplate(gantryId),
+      this.assets.loadSceneTemplate(redCamId),
+    ])
+    if (this.disposed) return
 
-    this.loadedAssetIds.add(assetId)
-    for (const rig of this.cameraRigs) {
-      if (rig.cam.kind !== 'speed_line' || rig.upgraded) continue
-      const targetSpan = rig.cam.axis === 'z' ? 22.8 : 25.4
-      const cloned = tpl.scene.clone(true)
-      const wrapped = wrapAndGroundModel(cloned, 6.8, targetSpan)
+    if (tpl) {
+      this.loadedAssetIds.add(gantryId)
+      for (const rig of this.cameraRigs) {
+        if (rig.cam.kind !== 'speed_line' || rig.upgraded) continue
+        // 放宽跨度使立柱稳落道路两侧人行道缘石外侧，不再压在 A 级路 ±11.2m 机非护栏上
+        const targetSpan = rig.cam.axis === 'z' ? 26.2 : 29.8
+        const cloned = tpl.scene.clone(true)
+        const wrapped = wrapAndGroundModel(cloned, 7.1, targetSpan)
 
-      // 若精模内置了 SignFace/Sign 蓝牌节点，自动贴上该测速点的动态限速数字
-      if (rig.signTex) {
-        const applied = applyCanvasToSignNode(wrapped, rig.signTex, this.dynamicMaterials)
-        if (!applied) {
-          const signMat = new THREE.MeshBasicMaterial({ map: rig.signTex, side: THREE.DoubleSide })
-          this.dynamicMaterials.push(signMat)
-          const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.8), signMat)
-          sign.position.set(0, 6.55, 0.24)
-          const signBack = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.8), signMat)
-          signBack.position.set(0, 6.55, -0.24)
-          signBack.rotation.y = Math.PI
-          wrapped.add(sign, signBack)
+        // 若精模内置了 SignFace/Sign 蓝牌节点，自动贴上该测速点的动态限速数字
+        if (rig.signTex) {
+          const applied = applyCanvasToSignNode(wrapped, rig.signTex, this.dynamicMaterials)
+          if (!applied) {
+            const signMat = new THREE.MeshBasicMaterial({ map: rig.signTex, side: THREE.DoubleSide })
+            this.dynamicMaterials.push(signMat)
+            const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.8), signMat)
+            sign.position.set(0, 6.75, 0.24)
+            const signBack = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.8), signMat)
+            signBack.position.set(0, 6.75, -0.24)
+            signBack.rotation.y = Math.PI
+            wrapped.add(sign, signBack)
+          }
         }
-      }
 
-      rig.glbSlot.add(wrapped)
-      rig.proceduralGroup.visible = false
-      rig.upgraded = true
+        rig.glbSlot.add(wrapped)
+        rig.proceduralGroup.visible = false
+        rig.upgraded = true
+      }
+    }
+
+    if (redTpl) {
+      this.loadedAssetIds.add(redCamId)
+      for (const rig of this.cameraRigs) {
+        if (rig.cam.kind !== 'intersection' || rig.upgraded) continue
+        const cloned = redTpl.scene.clone(true)
+        const wrapped = wrapAndGroundModel(cloned, 6.65)
+        wrapped.position.set(13.6, 0, 13.6)
+        rig.glbSlot.add(wrapped)
+        rig.proceduralGroup.visible = false
+        rig.upgraded = true
+      }
     }
   }
 

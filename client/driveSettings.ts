@@ -4,6 +4,8 @@
 import { reactive } from 'vue'
 
 export interface DriveSettings {
+  /** 本机驾驶外观，外卖和网约车共用，不参与班次和结算。 */
+  character: 'male' | 'female'
   /** 方向盘转向灵敏度倍率（0.5 ~ 2.0，默认 1.25 轻快跟手） */
   steerSensitivity: number
   /** 松开转向键后的方向盘自动回正速度倍率（0.6 ~ 1.8，默认 1.15） */
@@ -25,6 +27,7 @@ function clamp(v: number, min: number, max: number) {
 
 export function defaultDriveSettings(): DriveSettings {
   return {
+    character: 'male',
     steerSensitivity: 1.25,
     steerReturnSpeed: 1.15,
   }
@@ -36,6 +39,7 @@ function loadDriveSettings(): DriveSettings {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return base
     const parsed = JSON.parse(raw) as Partial<DriveSettings>
+    if (parsed.character === 'male' || parsed.character === 'female') base.character = parsed.character
     if (typeof parsed.steerSensitivity === 'number' && Number.isFinite(parsed.steerSensitivity)) {
       base.steerSensitivity = clamp(Number(parsed.steerSensitivity.toFixed(2)), 0.5, 2.0)
     }
@@ -59,6 +63,11 @@ function saveDriveSettings(s: DriveSettings) {
 export const driveSettingsState = reactive<DriveSettings>(loadDriveSettings())
 
 export function useDriveSettings() {
+  function setCharacter(character: DriveSettings['character']) {
+    driveSettingsState.character = character
+    saveDriveSettings(driveSettingsState)
+  }
+
   function setSteerSensitivity(val: number) {
     driveSettingsState.steerSensitivity = clamp(Number(val.toFixed(2)), 0.5, 2.0)
     saveDriveSettings(driveSettingsState)
@@ -84,6 +93,7 @@ export function useDriveSettings() {
 
   return {
     settings: driveSettingsState,
+    setCharacter,
     setSteerSensitivity,
     setSteerReturnSpeed,
     applyPreset,

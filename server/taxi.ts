@@ -3,6 +3,7 @@
  * 覆盖：系统派单 / 大厅抢单 / 靠边接驾距离校验 / 手机尾号后四位权威核验 /
  * 安全带提醒发车 / 途中事件与车型收益结算 / 到达下客即时入账与好差评 / 收工小票汇总。
  */
+import { TEMP_DISABLE_PLAY_RESTRICTIONS } from '../shared/game'
 import type { Entry, Game } from '../shared/game'
 import {
   buildTaxiEvent,
@@ -41,6 +42,13 @@ export function ensureDriverLicense(g: Game): DriverLicenseState {
       records: [],
     }
   }
+  if (TEMP_DISABLE_PLAY_RESTRICTIONS) {
+    g.driverLicense.suspendedUntilDay = null
+    if (g.driverLicense.points <= 0) {
+      g.driverLicense.points = DRIVER_LICENSE_MAX_POINTS
+    }
+    return g.driverLicense
+  }
   if (g.driverLicense.suspendedUntilDay !== null && g.day >= g.driverLicense.suspendedUntilDay) {
     g.driverLicense.suspendedUntilDay = null
     g.driverLicense.points = DRIVER_LICENSE_MAX_POINTS
@@ -49,6 +57,7 @@ export function ensureDriverLicense(g: Game): DriverLicenseState {
 }
 
 export function driverLicenseSuspendDaysLeft(g: Game): number {
+  if (TEMP_DISABLE_PLAY_RESTRICTIONS) return 0
   const lic = ensureDriverLicense(g)
   if (lic.suspendedUntilDay === null) return 0
   return Math.max(0, lic.suspendedUntilDay - g.day)
@@ -400,7 +409,7 @@ export function advanceTaxi(g: Game, action: TaxiAction, opId: string): TaxiAdva
       })
 
       let licenseSuspendedNow = false
-      if (license.points <= 0 && prevPoints > 0) {
+      if (!TEMP_DISABLE_PLAY_RESTRICTIONS && license.points <= 0 && prevPoints > 0) {
         license.points = 0
         license.suspendedUntilDay = g.day + DRIVER_LICENSE_SUSPEND_DAYS
         shift.listening = false

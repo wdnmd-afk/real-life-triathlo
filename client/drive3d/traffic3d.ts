@@ -12,7 +12,7 @@ import {
   signalStateAt,
 } from './world'
 
-export type DynamicVisual = 'coupe' | 'sedan' | 'suv' | 'truck' | 'ebike' | 'pedestrian' | 'roadwork' | 'puddle'
+export type DynamicVisual = 'coupe' | 'sedan' | 'suv' | 'truck' | 'bus' | 'ebike' | 'pedestrian' | 'roadwork' | 'puddle'
 
 export interface DynamicEntity {
   id: string
@@ -133,30 +133,41 @@ const CURB_STRIPS: readonly CurbStrip[] = [
   { axis: 'z', coord: 1440, sideOffset: -7.4, yaw: 0, min: 490, max: 960 },
 ]
 
-// 覆盖全城八大片区的人行道散步行人巡游点（供初始布点与远离玩家后自动回收补位）
+// 覆盖全城八大片区与地铁口/商圈/广场的人行道散步行人巡游点（供初始布点与远离玩家后自动回收补位）
 const WALKER_SPOTS: readonly { x: number; z: number; axis: 'x' | 'z' }[] = [
   { x: -240, z: -224.5, axis: 'x' },
   { x: 120, z: -255.5, axis: 'x' },
+  { x: 260, z: -224.5, axis: 'x' },
   { x: 460, z: -224.5, axis: 'x' },
   { x: 840, z: -255.5, axis: 'x' },
   { x: 1030, z: -480, axis: 'z' },
   { x: 1030, z: -310, axis: 'z' },
   { x: 1220, z: -604.5, axis: 'x' },
   { x: 120, z: -604.5, axis: 'x' },
+  { x: 165, z: -635.5, axis: 'x' },
+  { x: 365, z: -635.5, axis: 'x' },
+  { x: 18, z: -635.5, axis: 'x' },
+  { x: -195, z: -635.5, axis: 'x' },
   { x: -320, z: -635.5, axis: 'x' },
   { x: -1150, z: -360, axis: 'z' },
   { x: -1300, z: -224.5, axis: 'x' },
   { x: -1000, z: -604.5, axis: 'x' },
   { x: -680, z: -224.5, axis: 'x' },
   { x: HAIZHU_BRIDGE_X + 180, z: 104.5, axis: 'x' },
+  { x: 80, z: 104.5, axis: 'x' },
+  { x: 350, z: 104.5, axis: 'x' },
   { x: 840, z: 104.5, axis: 'x' },
+  { x: 140, z: 455.5, axis: 'x' },
   { x: 240, z: 455.5, axis: 'x' },
+  { x: 390, z: 455.5, axis: 'x' },
+  { x: -430, z: 455.5, axis: 'x' },
   { x: -500, z: 620, axis: 'z' },
   { x: -680, z: 455.5, axis: 'x' },
   { x: -1140, z: 455.5, axis: 'x' },
   { x: -320, z: 1004.5, axis: 'x' },
   { x: 840, z: 455.5, axis: 'x' },
   { x: 1026, z: 660, axis: 'z' },
+  { x: 1180, z: 455.5, axis: 'x' },
   { x: 1240, z: 1004.5, axis: 'x' },
 ]
 
@@ -362,17 +373,29 @@ export function generateGuangzhouScenarios(
     ...POIS.map(p => ({ x: p.parkX, z: p.parkZ, radius: p.parkRadius + 6 })),
   ]
 
-  // 1. 玩家周边流式行驶车流（30 辆，优先生成在玩家周边 500m，驶远自动回收重投）
+  // 1. 玩家周边流式行驶车流（30 辆，优先生成在玩家周边 500m，驶远自动回收重投；含广州纯电公交车）
   const movingCount = slot === 0 ? 32 : 28
-  const vehicleKinds: readonly ('coupe' | 'sedan' | 'suv' | 'truck')[] = ['sedan', 'coupe', 'suv', 'sedan', 'suv', 'truck']
+  const vehicleKinds: readonly ('coupe' | 'sedan' | 'suv' | 'truck' | 'bus')[] = ['sedan', 'coupe', 'suv', 'sedan', 'suv', 'truck', 'bus']
   const nearLanes = TRAFFIC_LANES.filter(l => (l.axis === 'x' ? Math.abs(l.coord - anchor.z) : Math.abs(l.coord - anchor.x)) <= 450)
   const spawnPool = nearLanes.length ? nearLanes : TRAFFIC_LANES
 
   for (let i = 0; i < movingCount; i++) {
     const lane = spawnPool[i % spawnPool.length]
-    const visual = vehicleKinds[Math.floor(Math.random() * vehicleKinds.length)]
+    // 控制公交车比例在 ~10% 且避免生成在偏窄内道（优先安排在最外侧车流或偶数主干道）
+    let visual = vehicleKinds[Math.floor(Math.random() * vehicleKinds.length)]
+    if (visual === 'bus' && i % 7 !== 0) {
+      visual = 'sedan'
+    }
     const dim = BODY_DIMENSIONS[visual]
-    const label = visual === 'truck' ? '粤A轻卡货车' : visual === 'suv' ? '粤A社会SUV' : visual === 'coupe' ? '粤A运动轿跑' : '粤A社会轿车'
+    const label = visual === 'bus'
+      ? '广州纯电公交车'
+      : visual === 'truck'
+        ? '粤A轻卡货车'
+        : visual === 'suv'
+          ? '粤A社会SUV'
+          : visual === 'coupe'
+            ? '粤A运动轿跑'
+            : '粤A社会轿车'
 
     let placed = laneCoords(lane, 0)
     let ok = false
@@ -380,16 +403,18 @@ export function generateGuangzhouScenarios(
       const center = lane.axis === 'x' ? anchor.x : anchor.z
       const pos = Math.max(lane.min, Math.min(lane.max, center + (Math.random() - 0.5) * 760))
       placed = laneCoords(lane, pos)
-      if (isSafeFromAll(placed.x, placed.z, avoid, list, 22)) {
+      if (isSafeFromAll(placed.x, placed.z, avoid, list, visual === 'bus' ? 28 : 22)) {
         ok = true
         break
       }
     }
     if (!ok) continue
 
-    const baseSpeed = visual === 'truck'
-      ? 8.0 + Math.random() * 2.2
-      : (slot === 0 ? 9.5 : 11.5) + Math.random() * 3.5
+    const baseSpeed = visual === 'bus'
+      ? 7.2 + Math.random() * 1.8
+      : visual === 'truck'
+        ? 8.0 + Math.random() * 2.2
+        : (slot === 0 ? 9.5 : 11.5) + Math.random() * 3.5
     const y = roadHeightAt(placed.x, placed.z)
     const pitch = roadPitchAt(placed.x, placed.z, placed.yaw)
     list.push({
@@ -507,24 +532,25 @@ export function generateGuangzhouScenarios(
     })
   }
 
-  // 3. 横穿电瓶车（4 处）
-  const ebikes = shuffle(EBIKE_SPOTS).filter(s => isSafeFromAll(s.x, s.z, fullAvoid, list, 16)).slice(0, 4)
-  for (const spot of ebikes) {
+  // 3. 横穿电瓶车与同行外卖骑手（7 处，奇偶混编市民电瓶车与外卖同行骑手）
+  const ebikes = shuffle(EBIKE_SPOTS).filter(s => isSafeFromAll(s.x, s.z, fullAvoid, list, 16)).slice(0, 7)
+  ebikes.forEach((spot, idx) => {
     const dim = BODY_DIMENSIONS.ebike
+    const isRider = idx % 2 === 1
     list.push({
-      id: `ebike-${seq++}`,
+      id: `${isRider ? 'rider' : 'ebike'}-${seq++}`,
       category: 'ebike',
       visual: 'ebike',
-      label: '横穿电瓶车',
+      label: isRider ? '外卖骑手' : '横穿电瓶车',
       solid: true,
-      color: 0xe66543,
+      color: isRider ? (idx % 4 === 1 ? 0xf2b632 : 0x2b85e4) : 0x2f6673,
       baseX: spot.x,
       baseZ: spot.z,
       crossAxis: spot.crossAxis,
       crossSpan: 14,
       crossPhase: Math.random() * Math.PI * 2,
-      baseSpeed: 5.0,
-      speed: 5.0,
+      baseSpeed: isRider ? 6.2 : 5.0,
+      speed: isRider ? 6.2 : 5.0,
       x: spot.x,
       y: roadHeightAt(spot.x, spot.z),
       z: spot.z,
@@ -538,7 +564,7 @@ export function generateGuangzhouScenarios(
       pauseUntil: 0,
       cooldownUntil: 0,
     })
-  }
+  })
 
   // 4. 单车道施工水马（3 处）
   const roadworks = shuffle(ROADWORK_SPOTS).filter(s => isSafeFromAll(s.x, s.z, fullAvoid, list, 14)).slice(0, 3)
@@ -640,7 +666,7 @@ export function generateGuangzhouScenarios(
     })
   }
 
-  for (const w of shuffle(WALKER_SPOTS).slice(0, 14)) {
+  for (const w of shuffle(WALKER_SPOTS).slice(0, 24)) {
     if (!isSafeFromAll(w.x, w.z, avoid, list, 6)) continue
     const dir: 1 | -1 = Math.random() > 0.5 ? 1 : -1
     list.push({

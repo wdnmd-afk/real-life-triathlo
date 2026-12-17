@@ -12,6 +12,10 @@
   user-select: none;
   -webkit-user-select: none;
 }
+/* 行驶时底下的 WebGL 每帧都在变化，多个面板各自采样模糊会反复合成同一画面。暂停时保留弹窗效果。 */
+.gta-stage.is-driving * {
+  backdrop-filter: none !important;
+}
 .gta-canvas {
   position: absolute;
   inset: 0;
@@ -219,66 +223,120 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
-/* 左下角：宽幅深色 GPS 跟随雷达 + 三色细状态条 */
+/* 左下角：广州车载高精 GPS 导航小地图（Canvas 2D + 玻璃边框 + 三态细条） */
 .gta-radar-wrap {
   position: absolute;
   left: 22px;
   bottom: 20px;
-  width: 236px;
+  width: 276px;
   display: grid;
-  gap: 4px;
+  gap: 5px;
   pointer-events: none;
   z-index: 2;
 }
 .gta-radar {
   position: relative;
-  height: 146px;
-  border-radius: 3px;
+  height: 176px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 2px solid rgba(255, 255, 255, 0.28);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62);
-  background: rgba(20, 24, 32, 0.88);
+  border: 1.5px solid rgba(168, 206, 240, 0.34);
+  box-shadow: 0 12px 28px rgba(4, 10, 20, 0.68), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: #0d1624;
 }
-.gta-radar svg {
+.gta-radar-canvas {
   width: 100%;
   height: 100%;
   display: block;
 }
-.gta-dist {
+.gta-radar-top {
   position: absolute;
-  left: 6px;
-  bottom: 6px;
+  left: 8px;
+  right: 8px;
+  top: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+.gta-radar-road {
+  max-width: 162px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(8, 15, 26, 0.78);
+  border: 1px solid rgba(154, 194, 232, 0.24);
+  color: #e8f2ff;
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+}
+.gta-radar-mode {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 2px 7px;
-  border-radius: 2px;
-  background: rgba(10, 12, 16, 0.82);
-  color: #ffffff;
-  font-size: 12px;
+  border-radius: 999px;
+  background: rgba(12, 24, 40, 0.82);
+  border: 1px solid rgba(120, 190, 240, 0.32);
+  color: #b7dcff;
+  font-size: 10.5px;
   font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background .15s ease, color .15s ease;
+}
+.gta-radar-mode:hover {
+  background: rgba(24, 52, 82, 0.92);
+  color: #ffffff;
+}
+.gta-dist {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(8, 15, 26, 0.84);
+  border: 1px solid rgba(154, 194, 232, 0.24);
+  color: #e2eeff;
+  font-size: 11.5px;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+}
+.gta-dist.active {
+  border-color: rgba(34, 227, 168, 0.5);
+  color: #82ffd8;
 }
 .gta-bars {
   display: grid;
   grid-template-columns: 2fr 1.2fr 1fr;
-  gap: 3px;
-  padding: 2px;
-  background: rgba(10, 12, 16, 0.82);
-  border-radius: 2px;
+  gap: 4px;
+  padding: 3px 4px;
+  background: rgba(8, 14, 24, 0.82);
+  border: 1px solid rgba(154, 194, 232, 0.2);
+  border-radius: 7px;
 }
 .gta-bar {
-  height: 6px;
-  background: rgba(255, 255, 255, 0.14);
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
 }
 .gta-bar i {
   display: block;
   height: 100%;
+  border-radius: 999px;
   transition: width .12s linear;
 }
-.gta-bar i.green { background: #59d67a; }
-.gta-bar i.blue { background: #52b8ff; }
-.gta-bar i.gold { background: #f2b749; }
+.gta-bar i.green { background: linear-gradient(90deg, #34d399, #5eead4); }
+.gta-bar i.blue { background: linear-gradient(90deg, #38bdf8, #818cf8); }
+.gta-bar i.gold { background: linear-gradient(90deg, #f59e0b, #fde047); }
 
 /* 右下角：双行斜体地名水印 + 无框极简速度读数（位于右下角菜单栏正上方） */
 .gta-bottom-right {
@@ -1141,22 +1199,23 @@
 }
 .gta-radar-curb {
   position: absolute;
-  left: 8px;
-  top: 8px;
+  right: 8px;
+  bottom: 8px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 3px 8px;
-  border-radius: 6px;
-  background: rgba(12, 18, 28, 0.82);
-  border: 1px solid rgba(56, 242, 255, 0.35);
-  color: #d8f8ff;
+  border-radius: 999px;
+  background: rgba(8, 16, 28, 0.86);
+  border: 1px solid rgba(56, 242, 255, 0.42);
+  color: #cffaff;
   font-size: 11px;
   font-weight: 700;
-  max-width: 175px;
+  max-width: 172px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  backdrop-filter: blur(6px);
 }
 
 /* ===== 乘客上车 · 手机尾号后四位核验车机卡片 ===== */

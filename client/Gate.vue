@@ -5,7 +5,7 @@ import {
   Coffee, MessageCircle, Moon, Shield, ShoppingBag, Store, Trees, Undo2,
 } from 'lucide-vue-next'
 import type { Action, Game, Place } from '../shared/game'
-import { jobs, living, rent, slots, week } from '../shared/game'
+import { jobs, living, rent, slots, TEMP_DISABLE_PLAY_RESTRICTIONS, week } from '../shared/game'
 import scene from './south-gate.svg?raw'
 
 const props = defineProps<{ game: Game; locked: boolean }>()
@@ -39,11 +39,11 @@ const panel = computed(() => {
       <small>周日房租 ¥{{ rent }} · {{ game.cash >= rent ? '租金已够' : `还差 ¥${rent - game.cash}` }}</small>
       <h2>{{ game.shifts === 2 ? '两班都跑完了，歇歇吧。' : game.shifts ? '再上一班吗？' : '今天，干点什么？' }}</h2>
     </div>
-    <div v-if='game.shifts < 2' class='roles'>
+    <div v-if='TEMP_DISABLE_PLAY_RESTRICTIONS || game.shifts < 2' class='roles'>
       <button
         v-for='(icon, job) in roles'
         :key='job'
-        :disabled='locked || (job === "rider" && (game.riderDaily?.impoundedToday || game.riderDaily?.suspendedToday)) || (job === "taxi" && game.driverLicense?.suspendedUntilDay !== null && game.driverLicense?.suspendedUntilDay !== undefined && game.day < game.driverLicense.suspendedUntilDay)'
+        :disabled='locked || (!TEMP_DISABLE_PLAY_RESTRICTIONS && ((job === "rider" && (game.riderDaily?.impoundedToday || game.riderDaily?.suspendedToday)) || (job === "taxi" && game.driverLicense?.suspendedUntilDay !== null && game.driverLicense?.suspendedUntilDay !== undefined && game.day < game.driverLicense.suspendedUntilDay)))'
         @click='emit("action", job)'
       >
         <component :is='icon' :size='28'/>

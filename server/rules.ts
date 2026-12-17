@@ -1,4 +1,4 @@
-import { jobs, living, rent, slots, week } from '../shared/game'
+import { jobs, living, rent, slots, TEMP_DISABLE_PLAY_RESTRICTIONS, week } from '../shared/game'
 import type { Action, Game, Job } from '../shared/game'
 import { createDeliveryShift, ensureRiderDaily } from './delivery'
 import { ensurePlayerAssets } from './shop'
@@ -83,14 +83,14 @@ export function advance(g: Game, action: Action): Game | null {
         g.slot++
         return g
       }
-      if (g.shifts >= 2) return null
+      if (!TEMP_DISABLE_PLAY_RESTRICTIONS && g.shifts >= 2) return null
       if (action === 'taxi') {
-        if (driverLicenseSuspendDaysLeft(g) > 0) return null
+        if (!TEMP_DISABLE_PLAY_RESTRICTIONS && driverLicenseSuspendDaysLeft(g) > 0) return null
         g.taxi = createTaxiShift(g)
         g.phase = 'taxi'
       }
       else if (action === 'rider') {
-        if (g.riderDaily?.impoundedToday || g.riderDaily?.suspendedToday) return null
+        if (!TEMP_DISABLE_PLAY_RESTRICTIONS && (g.riderDaily?.impoundedToday || g.riderDaily?.suspendedToday)) return null
         g.delivery = createDeliveryShift(g)
         g.phase = 'delivery'
       }

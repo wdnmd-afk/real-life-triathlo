@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AssetRegistry, findNodeByName } from './assetRegistry'
+import { driveSettingsState } from '../driveSettings'
+import { createDriverRig } from './driverRig'
 import type { LoadedBuildingTemplate, LoadedSceneTemplate } from './assetRegistry'
 import { BODY_DIMENSIONS, obbAxes } from './collision3d'
 import type { OBB } from './collision3d'
@@ -42,12 +45,14 @@ interface DynamicMeshEntry {
   rightLeg?: THREE.Object3D
   leftArm?: THREE.Object3D
   rightArm?: THREE.Object3D
+  wheelFront?: THREE.Object3D
+  wheelRear?: THREE.Object3D
   hydrated?: boolean
 }
 
 type TreeSpecies = 'banyan' | 'kapok' | 'palm'
 type NpcCarKind = 'sedan' | 'suv' | 'truck'
-type FacilityKind = 'charger' | 'locker' | 'guard'
+type FacilityKind = 'charger' | 'locker' | 'guard' | 'repair' | 'canton_awning' | 'home_stair'
 
 interface TreePlacement {
   cx: number
@@ -97,6 +102,7 @@ interface BuildingPlacement {
   cx: number
   cz: number
   style: BuildingStyle
+  variant: 0 | 1
   x: number
   z: number
   yaw: number
@@ -107,11 +113,56 @@ interface BuildingPlacement {
   boxD: number
 }
 
-const BUILDING_ASSET_ID: Record<BuildingStyle, string> = {
-  village: 'gz-bldg-village',
-  oldtown: 'gz-bldg-qilou',
-  haizhu: 'gz-bldg-haizhu',
-  cbd: 'gz-bldg-cbd',
+interface BuildingBatch {
+  group: THREE.Group
+  items: BuildingPlacement[]
+  box: THREE.InstancedMesh
+}
+
+interface LoadedBuildingBatch extends BuildingBatch {
+  near: Uint8Array
+  detail: THREE.InstancedMesh[]
+  template: LoadedBuildingTemplate
+}
+
+// 保留玩家身边的立面细节。驶离后再多保留一段，避免贴着边界行驶时来回切模。
+const TAXI_DETAIL_IN = 80
+const TAXI_DETAIL_OUT = 100
+const TAXI_LOD_STEP = 10
+const TAXI_RENDER_PIXELS = 1920 * 1080
+// 主相机只看默认层，日光阴影相机额外看到轻量树影。
+const TREE_SHADOW_LAYER = 1
+
+// Three.js 默认仍会遍历隐藏组更新世界矩阵。街区无跨组骨架或物理依赖，
+// 可以在再次显示的第一帧统一同步新挂入的模型。
+class StreetChunk extends THREE.Group {
+  override updateMatrixWorld(force?: boolean) {
+    if (this.visible) super.updateMatrixWorld(force)
+  }
+}
+
+// 距离较远时，护栏的圆管直径小于一个像素。沿用原模型横杆、立柱与 13 根竖条的位置，
+// 用双面轮廓代替圆管和倒角，仍可透过间隙看到对向车辆。
+function makeDistantFence() {
+  const vertices: number[] = []
+  const rect = (x: number, width: number, y: number, height: number) => {
+    const l = x - width / 2, r = x + width / 2, b = y - height / 2, t = y + height / 2
+    vertices.push(l, b, 0, r, b, 0, r, t, 0, l, b, 0, r, t, 0, l, t, 0)
+  }
+  for (const x of [-1.45, 1.45]) rect(x, 0.09, 0.56, 1.02)
+  for (const y of [0.24, 0.94]) rect(0, 2.9, y, 0.045)
+  for (let i = -6; i <= 6; i++) rect(i * 0.2, 0.028, 0.59, 0.68)
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+  geo.computeVertexNormals()
+  return geo
+}
+
+const BUILDING_ASSET_ID: Record<BuildingStyle, readonly [string, string]> = {
+  village: ['gz-bldg-village', 'gz-bldg-village-b'],
+  oldtown: ['gz-bldg-qilou', 'gz-bldg-qilou-b'],
+  haizhu: ['gz-bldg-haizhu', 'gz-bldg-haizhu-b'],
+  cbd: ['gz-bldg-cbd', 'gz-bldg-cbd-b'],
 }
 
 /** 对应 4 款正式 GLB 母版在 Three.js 中的原始包围盒尺寸 [宽X, 高Y, 深Z]（米） */
@@ -134,7 +185,7 @@ const NPC_CAR_ASSET_ID: Record<NpcCarKind, string> = {
   truck: 'gz-npc-truck',
 }
 
-/** 广州街头多品牌 NPC 车辆资产池（对齐第一批已入库精模，保持各车型 OBB 包络贴合） */
+/** 广州街头多品牌 NPC 车辆资产池（对齐已入库精模，保持各车型 OBB 包络贴合） */
 const NPC_BRAND_POOL_IDS = [
   'gz-npc-car-byd',
   'gz-npc-car-gztaxi',
@@ -142,17 +193,30 @@ const NPC_BRAND_POOL_IDS = [
   'gz-npc-car-bba',
   'gz-npc-car-suv-luxury',
   'gz-npc-car-van',
+  'gz-npc-bus-gz',
   'gz-npc-sedan',
   'gz-npc-suv',
   'gz-npc-truck',
 ] as const
 
-const NPC_BRAND_KEEP_PAINT = new Set<string>(['gz-npc-car-gztaxi', 'gz-npc-car-bba'])
+const NPC_BRAND_KEEP_PAINT = new Set<string>(['gz-npc-car-gztaxi', 'gz-npc-car-bba', 'gz-npc-bus-gz'])
 
 const FACILITY_ASSET_ID: Record<FacilityKind, string> = {
   charger: 'gz-charger-cabinet',
   locker: 'gz-delivery-locker',
   guard: 'gz-guard-booth',
+  repair: 'gz-facility-repair-shop',
+  canton_awning: 'gz-prop-canton-awning',
+  home_stair: 'gz-home-201-stair',
+}
+
+/** 8 处商铺按真实广府业态匹配 3 套门面母版（传统街坊 / 现代茶饮轻食 / 广式明档烧腊糖水） */
+const SHOP_MODEL_ID: Record<string, string> = {
+  'shop.tianhe_tea': 'gz-shop-modern',
+  'shop.liede_salad': 'gz-shop-modern',
+  'shop.tiyuxi_roast': 'gz-shop-roast',
+  'shop.tangshui': 'gz-shop-roast',
+  'shop.niuzabao': 'gz-shop-roast',
 }
 
 interface ShopTheme {
@@ -244,6 +308,41 @@ function makeSignTexture(
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
+}
+
+// 车内屏幕只复用一张小画布。首次进入视角时立即绘制，之后仅当读数改变才上传。
+function instrumentScreen(w: number, h: number, gltf: boolean) {
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')!
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.flipY = !gltf
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.generateMipmaps = false
+  texture.minFilter = THREE.LinearFilter
+  let lastMain = '', lastSub = ''
+  return {
+    texture,
+    draw(main: string, sub: string) {
+      if (lastMain === main && lastSub === sub) return
+      lastMain = main
+      lastSub = sub
+      ctx.fillStyle = '#061623'
+      ctx.fillRect(0, 0, w, h)
+      ctx.fillStyle = '#42dfc3'
+      ctx.fillRect(0, 0, w, 4)
+      ctx.textBaseline = 'middle'
+      ctx.textAlign = 'center'
+      const mainSize = Math.min(h * 0.35, w * 0.89 / Math.max(1, main.length))
+      ctx.font = `bold ${Math.round(mainSize)}px sans-serif`
+      ctx.fillText(main, w / 2, h * 0.34, w * 0.89)
+      ctx.fillStyle = '#e7f5ff'
+      ctx.font = `bold ${Math.round(h * 0.21)}px sans-serif`
+      ctx.fillText(sub, w / 2, h * 0.74, w * 0.9)
+      texture.needsUpdate = true
+    },
+  }
 }
 
 /**
@@ -466,6 +565,96 @@ function makeSemiRealisticRoadTexture(
   return tex
 }
 
+/** 生成 512×512 沥青微颗粒凹凸贴图（bumpMap），消除大面积公路平面的塑料感 */
+function makeRoadBumpTexture(): THREE.CanvasTexture {
+  const S = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = S
+  canvas.height = S
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#808080'
+  ctx.fillRect(0, 0, S, S)
+  for (let i = 0; i < 3200; i++) {
+    const x = (i * 197 + 13) % S
+    const y = (i * 353 + 29) % S
+    const v = 96 + ((i * 71) % 64)
+    ctx.fillStyle = `rgb(${v},${v},${v})`
+    ctx.fillRect(x, y, 2 + (i % 3), 2 + (i % 4))
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  return tex
+}
+
+/** 生成十字路口专用沥青肌理与中央黄色网状禁停区贴图，消除纯色方片割裂感 */
+function makeIntersectionAsphaltTexture(): THREE.CanvasTexture {
+  const S = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = S
+  canvas.height = S
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#32373f'
+  ctx.fillRect(0, 0, S, S)
+  for (let i = 0; i < 1600; i++) {
+    const x = (i * 151 + 17) % S
+    const y = (i * 283 + 31) % S
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.055)'
+    ctx.fillRect(x, y, 3 + (i % 6), 3 + (i % 6))
+  }
+  // 路口中心克制柔和的黄色网格线禁停提示框（中国城市核心路口标志）
+  ctx.strokeStyle = 'rgba(242, 192, 56, 0.34)'
+  ctx.lineWidth = 4
+  const pad = 166
+  const box = S - pad * 2
+  ctx.strokeRect(pad, pad, box, box)
+  ctx.lineWidth = 2.5
+  for (let d = 30; d < box; d += 30) {
+    ctx.beginPath()
+    ctx.moveTo(pad + d, pad)
+    ctx.lineTo(pad, pad + d)
+    ctx.moveTo(pad + box, pad + d)
+    ctx.lineTo(pad + d, pad + box)
+    ctx.stroke()
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+/** 生成不规则软边反光积水贴图，替代生硬蓝圆片 */
+function makePuddleTexture(): THREE.CanvasTexture {
+  const S = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = S
+  canvas.height = S
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, S, S)
+  const blobs: readonly [number, number, number, number][] = [
+    [128, 128, 98, 72],
+    [90, 114, 58, 46],
+    [164, 142, 60, 44],
+    [136, 94, 48, 36],
+  ]
+  for (const [cx, cy, rx, ry] of blobs) {
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(1, ry / rx)
+    const g = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx)
+    g.addColorStop(0, 'rgba(64, 118, 140, 0.86)')
+    g.addColorStop(0.68, 'rgba(54, 102, 124, 0.65)')
+    g.addColorStop(1, 'rgba(42, 76, 96, 0.0)')
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.arc(0, 0, rx, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
 /** 程序化珠江江面流动微波纹理（供江面缓慢漂移营造真实珠江水光） */
 function makeRiverRippleTexture(night: boolean): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
@@ -635,7 +824,16 @@ export class GuangzhouScene3D {
   private playerGroup: THREE.Group
   private exteriorGroup: THREE.Group
   private cockpitGroup: THREE.Group
-  private steeringWheel: THREE.Group
+  private steeringWheel: THREE.Object3D
+  private driver: ReturnType<typeof createDriverRig> | null = null
+  private driverExteriorOffset = 0
+  // 不改方向盘自身的挂点高度，避免角色异步加载时把车外高度修正重复计入握姿。
+  private driverSeat = new THREE.Group()
+  private speedScreen: ReturnType<typeof instrumentScreen> | null = null
+  private navScreen: ReturnType<typeof instrumentScreen> | null = null
+  private scooterDisplay: THREE.Mesh | null = null
+  private screenAge = 0
+  private lastMode: CameraMode | null = null
   private frontWheels: THREE.Object3D[] = []
   private allWheels: THREE.Object3D[] = []
   private brakeLightMat: THREE.MeshBasicMaterial
@@ -652,7 +850,7 @@ export class GuangzhouScene3D {
   private beaconBeam: THREE.Mesh
   private taxiVisuals: TaxiVisuals
   private usingTaxiVisuals = false
-  /** 400m × 400m 空间流式分块（共 48 块），仅激活玩家周边 5×5 区块，稳守电脑端 60fps */
+  /** 每块 400m，驾驶与骑行只启用相邻九宫格的街景，远景楼群独立保留。 */
   private chunks = new Map<string, { cx: number; cz: number; group: THREE.Group }>()
   private lastChunkKey = ''
   private dynamicGroup = new THREE.Group()
@@ -665,13 +863,33 @@ export class GuangzhouScene3D {
   private camPos = new THREE.Vector3()
   private camLook = new THREE.Vector3()
   private camReady = false
+  private desiredPos = new THREE.Vector3()
+  private desiredLook = new THREE.Vector3()
   private textures: THREE.Texture[] = []
   private envTex: THREE.Texture | null = null
   private sunLight: THREE.DirectionalLight
+  private shadowAge = 0
+  private reducedLoad = false
+  private frameWindow = 0
+  private frameCount = 0
+  private smoothWindows = 0
+  private viewportWidth = 0
+  private viewportHeight = 0
   private sunOffset = new THREE.Vector3()
   private assets: AssetRegistry
   private disposed = false
-  private buildingPlaceholders = new Map<BuildingStyle, { group: THREE.Group; mesh: THREE.InstancedMesh }[]>()
+  private taxiBuildings: LoadedBuildingBatch[] = []
+  private fenceBatches: {
+    group: THREE.Group
+    items: { x: number; z: number; yaw: number }[]
+    near: Uint8Array
+    detail: THREE.InstancedMesh[]
+    far: THREE.InstancedMesh
+    template: LoadedBuildingTemplate
+  }[] = []
+  private waitingPedestrians: THREE.Group[] = []
+  private lastLodX = Infinity
+  private lastLodZ = Infinity
   private treePlaceholders = new Map<TreeSpecies, { group: THREE.Group; mesh: THREE.InstancedMesh }[]>()
   private lampPlaceholders: { group: THREE.Group; mesh: THREE.InstancedMesh }[] = []
   private shopPoiHosts: ShopPoiHost[] = []
@@ -679,12 +897,22 @@ export class GuangzhouScene3D {
   private cantonTowerGroup: THREE.Group | null = null
   private liedeTowerGroup: THREE.Group | null = null
   private haizhuTrussGroup: THREE.Group | null = null
+  private westTowerPlaceholder: THREE.Object3D | null = null
+  private eastTowerPlaceholders: THREE.Object3D[] = []
+  private overheadGantryHosts: { x: number; z: number; rotY: number; title: string; sub: string; placeholder: THREE.Group }[] = []
+  private alleyGateHosts: { x: number; z: number; rotY: number; parent: THREE.Group; placeholder: THREE.Group }[] = []
+  private policeArmNodes: THREE.Object3D[] = []
+  private roadBumpTex: THREE.Texture | null = null
+  private puddleTex: THREE.Texture | null = null
   private villageGatewayHosts: { x: number; z: number; rotY: number; title: string; parent: THREE.Group; placeholder: THREE.Group }[] = []
   private npcCarTemplates = new Map<NpcCarKind, LoadedSceneTemplate>()
   private npcBrandTemplates = new Map<string, LoadedSceneTemplate>()
   private npcPedTemplates: LoadedSceneTemplate[] = []
+  private npcRainPedTemplate: LoadedSceneTemplate | null = null
   private ebikeTemplate: LoadedSceneTemplate | null = null
-  private roadworkTemplate: LoadedSceneTemplate | null = null
+  private riderDeliveryTemplate: LoadedSceneTemplate | null = null
+  private roadworkBarrierTemplate: LoadedSceneTemplate | null = null
+  private roadworkConeTemplate: LoadedSceneTemplate | null = null
   private roadSurfaceMats: THREE.MeshStandardMaterial[] = []
   private riverTex: THREE.Texture | null = null
   private weather: WeatherMode = 'clear'
@@ -694,7 +922,7 @@ export class GuangzhouScene3D {
   private rainOffsets: Float32Array | null = null
   private placeholderGeos: THREE.BufferGeometry[] = []
   private placeholderMats: THREE.Material[] = []
-  private derivedMaterials: THREE.Material[] = []
+  private derivedMaterials = new Set<THREE.Material>()
   private playerCarAssetId: string
 
   constructor(
@@ -702,7 +930,7 @@ export class GuangzhouScene3D {
     engine: DriveEngine3D,
     slot: number,
     vehicleKind: PlayerVehicleKind = 'car',
-    playerCarAssetId = 'gz-car-aion-y',
+    playerCarAssetId = vehicleKind === 'scooter' ? 'gz-scooter-02' : 'gz-car-aion-y',
   ) {
     this.slot = slot
     this.night = slot === 2
@@ -711,12 +939,11 @@ export class GuangzhouScene3D {
     this.assets = new AssetRegistry(this.night)
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = this.night ? 1.08 : 1.02
     this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.shadowMap.type = THREE.PCFShadowMap
 
     this.scene = new THREE.Scene()
     const fogColor = this.night ? 0x1a273c : slot === 0 ? 0xe7dfd5 : 0xd6e7f2
@@ -753,7 +980,9 @@ export class GuangzhouScene3D {
     this.sunOffset.set(slot === 0 ? 185 : 120, slot === 0 ? 92 : 175, -110)
     sun.position.copy(this.sunOffset)
     sun.castShadow = !this.night
-    sun.shadow.mapSize.set(2048, 2048)
+    sun.shadow.mapSize.set(1024, 1024)
+    sun.shadow.autoUpdate = false
+    sun.shadow.camera.layers.enable(TREE_SHADOW_LAYER)
     sun.shadow.bias = -0.0005
     sun.shadow.normalBias = 0.045
     sun.shadow.camera.near = 20
@@ -805,6 +1034,7 @@ export class GuangzhouScene3D {
     this.steeringWheel = player.wheel
     this.brakeLightMat = player.brakeMat
     this.playerPlaceholderGroup = player.placeholder
+    this.playerGroup.add(this.driverSeat)
     this.scene.add(this.playerGroup)
     if (this.vehicleKind === 'scooter') {
       void this.hydratePlayerScooter()
@@ -828,7 +1058,7 @@ export class GuangzhouScene3D {
   }
 
   private trackDerivedMat<T extends THREE.Material>(mat: T): T {
-    this.derivedMaterials.push(mat)
+    this.derivedMaterials.add(mat)
     return mat
   }
 
@@ -850,7 +1080,10 @@ export class GuangzhouScene3D {
       }
     })
     geos.forEach(g => g.dispose())
-    mats.forEach(m => m.dispose())
+    mats.forEach(m => {
+      this.derivedMaterials.delete(m)
+      m.dispose()
+    })
   }
 
   private getChunkGroup(x: number, z: number): THREE.Group {
@@ -858,10 +1091,11 @@ export class GuangzhouScene3D {
     const key = `${cx},${cz}`
     let entry = this.chunks.get(key)
     if (!entry) {
-      const group = new THREE.Group()
+      const group = new StreetChunk()
       this.scene.add(group)
       entry = { cx, cz, group }
       this.chunks.set(key, entry)
+      this.lastChunkKey = ''
     }
     return entry.group
   }
@@ -869,11 +1103,18 @@ export class GuangzhouScene3D {
   private updateActiveChunks(playerX: number, playerZ: number) {
     const { cx, cz } = chunkCoordAt(playerX, playerZ)
     const key = `${cx},${cz}`
-    if (key === this.lastChunkKey) return
+    if (key === this.lastChunkKey && (!this.reducedLoad || Math.hypot(playerX - this.lastLodX, playerZ - this.lastLodZ) < TAXI_LOD_STEP)) return
     this.lastChunkKey = key
-    // 激活玩家所在 Chunk 及周围 2 圈（5×5 区块，覆盖半径 ~1000m），保证城市视线连贯同时剔除极远端细节
+    const radius = 1
     for (const chunk of this.chunks.values()) {
-      chunk.group.visible = Math.abs(chunk.cx - cx) <= 2 && Math.abs(chunk.cz - cz) <= 2
+      if (this.reducedLoad) {
+        // 到矩形最近边的距离，跨越区块边界前提前展开街景，保留远处楼群和地标。
+        const dx = Math.max(0, Math.abs(playerX + WORLD_HALF_X - (chunk.cx + 0.5) * CHUNK_SIZE) - CHUNK_SIZE / 2)
+        const dz = Math.max(0, Math.abs(playerZ + WORLD_HALF_Z - (chunk.cz + 0.5) * CHUNK_SIZE) - CHUNK_SIZE / 2)
+        chunk.group.visible = dx * dx + dz * dz < (chunk.group.visible ? 205 : 175) ** 2
+      } else {
+        chunk.group.visible = Math.abs(chunk.cx - cx) <= radius && Math.abs(chunk.cz - cz) <= radius
+      }
     }
   }
 
@@ -971,6 +1212,8 @@ export class GuangzhouScene3D {
   }
 
   private buildRoadsAndBridges() {
+    this.roadBumpTex = this.trackTex(makeRoadBumpTexture())
+    this.puddleTex = this.trackTex(makePuddleTexture())
     const texA = this.trackTex(makeSemiRealisticRoadTexture('A', 28, true, 2.8))
     const texB = this.trackTex(makeSemiRealisticRoadTexture('B', 24, true, 2.6))
     const texC = this.trackTex(makeSemiRealisticRoadTexture('C', 16, false, 0))
@@ -987,31 +1230,42 @@ export class GuangzhouScene3D {
         this.addFlatRoad(r.axis, r.coord, r.start, r.end, r.width, baseTex, r.grade === 'D')
       }
 
-      // D 级微巷路口汽车禁入黄黑石墩与醒目指路牌
+      // D 级微巷路口汽车禁入黄黑石墩与醒目指路牌（保留 placeholder，异步热替换为 gz-prop-alley-gate 精模）
       if (r.grade === 'D') {
         const bollardMat = new THREE.MeshLambertMaterial({ color: 0xf0b830 })
         const signTex = this.trackTex(makeSignTexture('#145ea8', '#ffffff', '仅限非机动车通行', '汽车禁入 · 城中村微巷', 256, 96, '#ffffff', 24))
         const signMat = new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
         const pts = r.axis === 'x'
-          ? [{ x: r.start + 14, z: r.coord }, { x: r.end - 14, z: r.coord }]
-          : [{ x: r.coord, z: r.start + 14 }, { x: r.coord, z: r.end - 14 }]
+          ? [{ x: r.start + 14, z: r.coord, rotY: Math.PI / 2 }, { x: r.end - 14, z: r.coord, rotY: -Math.PI / 2 }]
+          : [{ x: r.coord, z: r.start + 14, rotY: 0 }, { x: r.coord, z: r.end - 14, rotY: Math.PI }]
         for (const p of pts) {
           const grp = this.getChunkGroup(p.x, p.z)
+          const holder = new THREE.Group()
           for (const off of [-1.2, 1.2]) {
             const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.85, 8), bollardMat)
             bollard.position.set(p.x, 0.42, p.z + off)
-            grp.add(bollard)
+            holder.add(bollard)
           }
           const board = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.0), signMat)
           board.position.set(p.x, 2.7, p.z + 3.2)
           board.rotation.y = Math.PI / 2
-          grp.add(board)
+          holder.add(board)
+          grp.add(holder)
+          this.alleyGateHosts.push({ x: p.x, z: p.z, rotY: p.rotY, parent: grp, placeholder: holder })
         }
       }
     }
 
-    // 十字路口哑光沥青补块（带轻微矿料颗粒与雨天湿滑反光联动）
-    const crossMat = new THREE.MeshStandardMaterial({ color: 0x343942, roughness: 0.84, metalness: 0.06 })
+    // 十字路口专用沥青颗粒 + 中心黄色网格禁停区贴图（带凹凸质感与雨天湿滑反光联动）
+    const crossTex = this.trackTex(makeIntersectionAsphaltTexture())
+    crossTex.anisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy())
+    const crossMat = new THREE.MeshStandardMaterial({
+      map: crossTex,
+      bumpMap: this.roadBumpTex,
+      bumpScale: 0.03,
+      roughness: 0.83,
+      metalness: 0.06,
+    })
     this.roadSurfaceMats.push(crossMat)
     const xRoads = ROADS.filter(r => r.axis === 'x' && r.grade !== 'D')
     const zRoads = ROADS.filter(r => r.axis === 'z')
@@ -1034,7 +1288,19 @@ export class GuangzhouScene3D {
     tex.needsUpdate = true
     tex.anisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy())
     tex.repeat.set(1, Math.max(1, len / 22))
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: isAlley ? 0.92 : 0.84, metalness: 0.06 })
+    let bumpTex: THREE.Texture | null = null
+    if (!isAlley && this.roadBumpTex) {
+      bumpTex = this.trackTex(this.roadBumpTex.clone())
+      bumpTex.needsUpdate = true
+      bumpTex.repeat.set(Math.max(1, width / 10), Math.max(1, len / 12))
+    }
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      bumpMap: bumpTex,
+      bumpScale: 0.035,
+      roughness: isAlley ? 0.92 : 0.83,
+      metalness: 0.06,
+    })
     if (!isAlley) this.roadSurfaceMats.push(mat)
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, len), mat)
     mesh.rotation.x = -Math.PI / 2
@@ -1046,6 +1312,30 @@ export class GuangzhouScene3D {
       mesh.position.set(coord, 0.015, (start + end) / 2)
     }
     this.scene.add(mesh)
+  }
+
+  /** 每座桥、每个路口分别合批（汽车与外卖共用），保留区块剔除。只收一次性静态网格，不传入共享模型或动态灯头。 */
+  private addStaticDetails(parent: THREE.Object3D, meshes: THREE.Mesh[]) {
+    const batches = new Map<THREE.Material, THREE.BufferGeometry[]>()
+    for (const mesh of meshes) {
+      if (Array.isArray(mesh.material)) {
+        parent.add(mesh)
+        continue
+      }
+      mesh.updateMatrix()
+      const list = batches.get(mesh.material) ?? []
+      list.push(mesh.geometry.applyMatrix4(mesh.matrix))
+      batches.set(mesh.material, list)
+    }
+    for (const [material, geometries] of batches) {
+      const merged = mergeGeometries(geometries)
+      if (merged) {
+        parent.add(new THREE.Mesh(merged, material))
+        geometries.forEach(geo => geo.dispose())
+      } else {
+        for (const geo of geometries) parent.add(new THREE.Mesh(geo, material))
+      }
+    }
   }
 
   private addArchedBridgeDeck(xCenter: number, width: number, peak: number, baseTex: THREE.Texture) {
@@ -1075,6 +1365,7 @@ export class GuangzhouScene3D {
     const pierMat = new THREE.MeshStandardMaterial({ color: 0x8f969c, roughness: 0.85 })
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x525c68 })
     const lampMat = new THREE.MeshBasicMaterial({ color: this.night ? 0xffe4a8 : 0xeef3f7 })
+    const details: THREE.Mesh[] = []
 
     for (let i = 0; i < segments; i++) {
       const z0 = BRIDGE_START_Z + (i / segments) * length
@@ -1087,13 +1378,13 @@ export class GuangzhouScene3D {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.3, segLen), railMat)
         rail.position.set(xCenter + side * (width / 2 + 0.35), ym + 0.65, zm)
         rail.rotation.x = -slope
-        this.scene.add(rail)
+        details.push(rail)
       }
       if (i % 6 === 3) {
         const pierH = Math.max(2, ym + 3.6)
         const pier = new THREE.Mesh(new THREE.BoxGeometry(width * 0.72, pierH, 3.4), pierMat)
         pier.position.set(xCenter, ym - 0.75 - pierH / 2, zm)
-        this.scene.add(pier)
+        details.push(pier)
         for (const side of [-1, 1]) {
           const sx = xCenter + side * (width / 2 + 0.45)
           const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 5.4, 6), poleMat)
@@ -1102,10 +1393,11 @@ export class GuangzhouScene3D {
           arm.position.set(sx - side * 0.55, ym + 5.75, zm)
           const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.18, 0.4), lampMat)
           bulb.position.set(sx - side * 0.95, ym + 5.65, zm)
-          this.scene.add(pole, arm, bulb)
+          details.push(pole, arm, bulb)
         }
       }
     }
+    this.addStaticDetails(this.scene, details)
   }
 
   /** 东桥英雄地标：猎德大桥“珠江之贝”对称双弧独塔斜拉桥（首帧占位 + 异步热替换 gz-landmark-bridge-liede） */
@@ -1294,7 +1586,7 @@ export class GuangzhouScene3D {
     this.scene.add(group)
   }
 
-  /** 珠江新城常驻英雄双子塔（西塔 IFC + 东塔 CTF）与花城广场 */
+  /** 珠江新城常驻英雄双子塔（西塔 IFC + 东塔 CTF，首帧占位 + 异步热替换 GLB 精模）与花城广场 */
   private buildTwinTowers() {
     const cbdTex = this.trackTex(makeSemiRealisticFacade('cbd', this.night))
     const cbdMat = new THREE.MeshStandardMaterial({ map: cbdTex, roughness: 0.34, metalness: 0.25 })
@@ -1303,12 +1595,14 @@ export class GuangzhouScene3D {
     const westTower = new THREE.Mesh(new THREE.CylinderGeometry(15, 22, 185, 14), cbdMat)
     westTower.position.set(70, 92.5, -60)
     this.scene.add(westTower)
+    this.westTowerPlaceholder = westTower
 
     // 东塔（周大福金融中心阶梯收分塔，落于 r6）
     for (const st of [{ w: 38, h: 105, y: 52.5 }, { w: 30, h: 56, y: 133 }, { w: 22, h: 42, y: 182 }]) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(st.w, st.h, st.w), cbdMat)
       m.position.set(440, st.y, -60)
       this.scene.add(m)
+      this.eastTowerPlaceholders.push(m)
     }
 
     // 花城广场草坪绿地 + 广州塔广场石材地坪
@@ -1364,6 +1658,7 @@ export class GuangzhouScene3D {
         glbGroup,
       }
       this.trafficLights.push(rig)
+      const markings: THREE.Mesh[] = []
 
       // 路口中心白色左转弯导流虚线与网状警示框，强化中国标准十字路口辨识度
       for (const sx of [-1, 1]) {
@@ -1378,7 +1673,7 @@ export class GuangzhouScene3D {
             dash.rotation.x = -Math.PI / 2
             dash.rotation.z = sx * sz > 0 ? ang : -ang
             dash.position.set(gx, 0.044, gz)
-            grp.add(dash)
+            markings.push(dash)
           }
         }
       }
@@ -1389,11 +1684,11 @@ export class GuangzhouScene3D {
           const zBar = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.2), stripeMat)
           zBar.rotation.x = -Math.PI / 2
           zBar.position.set(inter.x + side * 16.5, 0.045, inter.z + s)
-          grp.add(zBar)
+          markings.push(zBar)
           const xBar = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 3.2), stripeMat)
           xBar.rotation.x = -Math.PI / 2
           xBar.position.set(inter.x + s, 0.045, inter.z + side * 16.5)
-          grp.add(xBar)
+          markings.push(xBar)
         }
 
         // 1) 东西向 A 级 28m 主干道来车停止线 & 三条机动车道（内左转 / 中直行 / 外直行+右转）
@@ -1403,7 +1698,7 @@ export class GuangzhouScene3D {
         const ewStop = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 12.6), stripeMat)
         ewStop.rotation.x = -Math.PI / 2
         ewStop.position.set(inter.x + side * 19.6, 0.048, inter.z + ewRightSign * 6.5)
-        grp.add(ewStop)
+        markings.push(ewStop)
 
         const ewArrowRotY = side === -1 ? -Math.PI / 2 : Math.PI / 2
         const ewLanes: readonly [number, keyof typeof arrowMats][] = [
@@ -1413,10 +1708,10 @@ export class GuangzhouScene3D {
         ]
         for (const distFromCenter of [26, 46]) {
           for (const [laneOff, kind] of ewLanes) {
-            const m = new THREE.Mesh(arrowGeo, arrowMats[kind])
+            const m = new THREE.Mesh(arrowGeo.clone(), arrowMats[kind])
             m.rotation.y = ewArrowRotY
             m.position.set(inter.x + side * distFromCenter, 0.05, inter.z + ewRightSign * laneOff)
-            grp.add(m)
+            markings.push(m)
           }
         }
         // 路口导向区白色实线分道线（距路口 20m ~ 54m）
@@ -1424,7 +1719,7 @@ export class GuangzhouScene3D {
           const solidSep = new THREE.Mesh(new THREE.PlaneGeometry(34, 0.24), stripeMat)
           solidSep.rotation.x = -Math.PI / 2
           solidSep.position.set(inter.x + side * 37, 0.046, inter.z + ewRightSign * sep)
-          grp.add(solidSep)
+          markings.push(solidSep)
         }
 
         // 2) 南北向 B 级 24m 主干道来车停止线 & 两条机动车道（内左转+直行 / 外直行+右转）
@@ -1434,7 +1729,7 @@ export class GuangzhouScene3D {
         const nsStop = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 0.68), stripeMat)
         nsStop.rotation.x = -Math.PI / 2
         nsStop.position.set(inter.x + nsRightSign * 5.7, 0.048, inter.z + side * 19.6)
-        grp.add(nsStop)
+        markings.push(nsStop)
 
         const nsArrowRotY = side === -1 ? Math.PI : 0
         const nsLanes: readonly [number, keyof typeof arrowMats][] = [
@@ -1443,17 +1738,18 @@ export class GuangzhouScene3D {
         ]
         for (const distFromCenter of [26, 46]) {
           for (const [laneOff, kind] of nsLanes) {
-            const m = new THREE.Mesh(arrowGeo, arrowMats[kind])
+            const m = new THREE.Mesh(arrowGeo.clone(), arrowMats[kind])
             m.rotation.y = nsArrowRotY
             m.position.set(inter.x + nsRightSign * laneOff, 0.05, inter.z + side * distFromCenter)
-            grp.add(m)
+            markings.push(m)
           }
         }
         const nsSolidSep = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 34), stripeMat)
         nsSolidSep.rotation.x = -Math.PI / 2
         nsSolidSep.position.set(inter.x + nsRightSign * 4.8, 0.046, inter.z + side * 37)
-        grp.add(nsSolidSep)
+        markings.push(nsSolidSep)
       }
+      this.addStaticDetails(grp, markings)
 
       const mountHead = (px: number, pz: number, armX: number, armZ: number, axis: 'x' | 'z') => {
         const g = new THREE.Group()
@@ -1693,6 +1989,8 @@ export class GuangzhouScene3D {
       // 天河城广场 & 正佳广场标志性商业裙楼（gz-bldg-mall-tianhe）避让区，防通用塔楼穿模
       { x: 160, z: -660, r: 34 },
       { x: 365, z: -660, r: 34 },
+      // 琶洲东会展中心波浪钢构展馆（gz-bldg-pazhou-expo）避让区
+      { x: 1240, z: 730, r: 64 },
       // 地铁站玻璃钢构出入口避让区
       { x: 18, z: -646, r: 12 },
       { x: -430, z: 466, r: 12 },
@@ -1744,11 +2042,13 @@ export class GuangzhouScene3D {
         const scaleXZ = cfg.sXZ + seed2 * cfg.sXZVar
         const scaleY = (cfg.sY + seed * cfg.sYVar) * yBoost
         const { cx, cz } = chunkCoordAt(x, z)
+        const variant: 0 | 1 = ((Math.abs(Math.round(x * 0.37) + Math.round(z * 0.61) + idxSeed) % 2) as 0 | 1)
         placedInBlock.push({ x, z })
         placements.push({
           cx,
           cz,
           style,
+          variant,
           x,
           z,
           yaw,
@@ -1791,19 +2091,20 @@ export class GuangzhouScene3D {
       }
     }
 
-    // 按 (chunkKey, style) 分桶生成首帧程序化占位 InstancedMesh
-    const buckets = new Map<string, { cx: number; cz: number; style: BuildingStyle; items: BuildingPlacement[] }>()
+    // 按 (chunkKey, style, variant) 分桶生成首帧程序化占位 InstancedMesh，支持 A/B 双母版混排
+    const buckets = new Map<string, { cx: number; cz: number; style: BuildingStyle; variant: 0 | 1; items: BuildingPlacement[] }>()
     for (const p of placements) {
-      const key = `${p.cx},${p.cz}:${p.style}`
+      const key = `${p.cx},${p.cz}:${p.style}:${p.variant}`
       let bkt = buckets.get(key)
       if (!bkt) {
-        bkt = { cx: p.cx, cz: p.cz, style: p.style, items: [] }
+        bkt = { cx: p.cx, cz: p.cz, style: p.style, variant: p.variant, items: [] }
         buckets.set(key, bkt)
       }
       bkt.items.push(p)
     }
 
     const dummy = new THREE.Object3D()
+    const batches: BuildingBatch[] = []
     for (const bkt of buckets.values()) {
       const inst = new THREE.InstancedMesh(unitBox, mats[bkt.style], bkt.items.length)
       bkt.items.forEach((it, idx) => {
@@ -1818,68 +2119,148 @@ export class GuangzhouScene3D {
       inst.castShadow = !this.night
       inst.receiveShadow = true
       const group = this.getChunkGroup(bkt.cx * CHUNK_SIZE - WORLD_HALF_X + 10, bkt.cz * CHUNK_SIZE - WORLD_HALF_Z + 10)
-      group.add(inst)
-
-      const list = this.buildingPlaceholders.get(bkt.style) ?? []
-      list.push({ group, mesh: inst })
-      this.buildingPlaceholders.set(bkt.style, list)
+      // 车速较高，保留各区块轻量外墙，区块切换时不会整片楼群凭空出现。
+      this.scene.add(inst)
+      batches.push({ group, items: bkt.items, box: inst })
     }
 
-    // 异步拉取 4 款正式 GLB 建筑母版，加载完成后逐类无缝热替换占位盒。
-    void this.hydrateDistrictBuildings(buckets)
+    void this.hydrateDistrictBuildings(batches)
   }
 
-  private async hydrateDistrictBuildings(
-    buckets: Map<string, { cx: number; cz: number; style: BuildingStyle; items: BuildingPlacement[] }>,
-  ) {
+  private async hydrateDistrictBuildings(batches: BuildingBatch[]) {
     const styles: readonly BuildingStyle[] = ['village', 'oldtown', 'haizhu', 'cbd']
     await Promise.all(styles.map(async style => {
-      const tpl = await this.assets.loadBuildingTemplate(BUILDING_ASSET_ID[style])
-      if (!tpl || this.disposed) return
-      this.mountBuildingTemplate(style, tpl, buckets)
+      const [idA, idB] = BUILDING_ASSET_ID[style]
+      const [tplA, tplB] = await Promise.all([
+        this.assets.loadBuildingTemplate(idA),
+        this.assets.loadBuildingTemplate(idB),
+      ])
+      if (this.disposed || (!tplA && !tplB)) return
+      for (const batch of batches) {
+        const first = batch.items[0]
+        if (first.style !== style) continue
+        const tpl = (first.variant === 1 ? tplB : tplA) ?? tplA ?? tplB
+        if (!tpl) continue
+        this.taxiBuildings.push({ ...batch, near: new Uint8Array(batch.items.length), detail: [], template: tpl })
+        // 异步模型到齐时，即使车辆原地等待也要重新判定一次。
+        this.lastLodX = Infinity
+      }
     }))
   }
 
-  private mountBuildingTemplate(
-    style: BuildingStyle,
-    tpl: LoadedBuildingTemplate,
-    buckets: Map<string, { cx: number; cz: number; style: BuildingStyle; items: BuildingPlacement[] }>,
-  ) {
-    const dummy = new THREE.Object3D()
-    const finalMat = new THREE.Matrix4()
+  private updateTaxiBuildings(x: number, z: number) {
+    if (Math.hypot(x - this.lastLodX, z - this.lastLodZ) < TAXI_LOD_STEP) return
+    this.lastLodX = x
+    this.lastLodZ = z
+    this.updateFenceDetail(x, z)
+    for (const ped of this.waitingPedestrians) {
+      ped.visible = (ped.position.x - x) ** 2 + (ped.position.z - z) ** 2 < 200 ** 2
+    }
+    for (const batch of this.taxiBuildings) {
+      // 跨区或复位时，旧区域仍需把此前的近景恢复为远景，否则会留下缺口。
+      if (!batch.group.visible && batch.box.count === batch.items.length) continue
+      const style = batch.items[0]?.style
+      // 城中村与海珠老社区单栋握手楼面数高达 1 万面且街巷窄密，收紧精模半径至 52/66m，既保临街贴脸精致感又砍半 GPU 负载
+      const denseBlock = style === 'village' || style === 'haizhu'
+      const detailIn = denseBlock ? 52 : TAXI_DETAIL_IN
+      const detailOut = denseBlock ? 66 : TAXI_DETAIL_OUT
+      let changed = false
+      for (let i = 0; i < batch.items.length; i++) {
+        const it = batch.items[i]
+        const radius = batch.near[i] ? detailOut : detailIn
+        const near = (it.x - x) ** 2 + (it.z - z) ** 2 <= radius ** 2 ? 1 : 0
+        if (batch.near[i] === near) continue
+        batch.near[i] = near
+        changed = true
+      }
+      if (changed) this.mountBuildingTemplate(batch)
+    }
+  }
 
-    for (const bkt of buckets.values()) {
-      if (bkt.style !== style || bkt.items.length === 0) continue
-      const group = this.getChunkGroup(bkt.cx * CHUNK_SIZE - WORLD_HALF_X + 10, bkt.cz * CHUNK_SIZE - WORLD_HALF_Z + 10)
+  private updateFenceDetail(x: number, z: number) {
+    const matrix = new THREE.Matrix4(), local = new THREE.Matrix4()
+    for (const { group, items, near, detail, far, template } of this.fenceBatches) {
+      if (!group.visible) continue
+      let changed = false
+      for (let i = 0; i < items.length; i++) {
+        const f = items[i]
+        const radius = near[i] ? 115 : 95
+        const close = (f.x - x) ** 2 + (f.z - z) ** 2 <= radius ** 2 ? 1 : 0
+        if (close === near[i]) continue
+        near[i] = close
+        changed = true
+      }
+      if (!changed) continue
+      let n = 0, m = 0
+      for (let i = 0; i < items.length; i++) {
+        const f = items[i]
+        matrix.makeRotationY(f.yaw).setPosition(f.x, 0.04, f.z)
+        if (!near[i]) {
+          far.setMatrixAt(m++, matrix)
+          continue
+        }
+        for (let j = 0; j < detail.length; j++) {
+          detail[j].setMatrixAt(n, local.multiplyMatrices(matrix, template.primitives[j].localMatrix))
+        }
+        n++
+      }
+      // 两档共享初次计算的整桶包围球，数量变化不再扫描全桶求包围球。
+      far.count = m
+      far.visible = m > 0
+      far.instanceMatrix.needsUpdate = true
+      for (const mesh of detail) {
+        mesh.count = n
+        mesh.visible = n > 0
+        mesh.instanceMatrix.needsUpdate = true
+      }
+    }
+  }
 
-      // 同一 Chunk 内按 GLB 材质图元建立 InstancedMesh，极大压低 Draw Call。
+  private mountBuildingTemplate(batch: LoadedBuildingBatch) {
+    const { detail, template: tpl, near } = batch
+    // 骑手和汽车都只为驶近的区块分配精模实例缓冲，后续沿用同一批次。
+    if (!detail.length) {
       for (const prim of tpl.primitives) {
-        const inst = new THREE.InstancedMesh(prim.geometry, prim.material, bkt.items.length)
-        bkt.items.forEach((it, idx) => {
-          dummy.position.set(it.x, 0.17, it.z)
-          dummy.rotation.set(0, it.yaw, 0)
-          dummy.scale.set(it.scaleXZ, it.scaleY, it.scaleXZ)
-          dummy.updateMatrix()
-          finalMat.multiplyMatrices(dummy.matrix, prim.localMatrix)
-          inst.setMatrixAt(idx, finalMat)
-        })
-        inst.instanceMatrix.needsUpdate = true
-        inst.computeBoundingSphere()
+        const inst = new THREE.InstancedMesh(prim.geometry, prim.material, batch.items.length)
         inst.castShadow = !this.night
         inst.receiveShadow = true
-        group.add(inst)
+        batch.group.add(inst)
+        detail.push(inst)
       }
     }
-
-    // 移除并清理该片区的程序化占位盒（释放其内部 instanceMatrix 显存），避免与真实 3D 建筑重叠。
-    const oldList = this.buildingPlaceholders.get(style)
-    if (oldList) {
-      for (const entry of oldList) {
-        entry.group.remove(entry.mesh)
-        entry.mesh.dispose()
+    const dummy = new THREE.Object3D()
+    const finalMat = new THREE.Matrix4()
+    let nearCount = 0
+    let farCount = 0
+    for (let i = 0; i < batch.items.length; i++) {
+      const it = batch.items[i]
+      dummy.rotation.set(0, it.yaw, 0)
+      if (!near[i]) {
+        dummy.position.set(it.x, it.boxH * 0.5 + 0.16, it.z)
+        dummy.scale.set(it.boxW, it.boxH, it.boxD)
+        dummy.updateMatrix()
+        batch.box.setMatrixAt(farCount++, dummy.matrix)
+      } else {
+        dummy.position.set(it.x, 0.17, it.z)
+        dummy.scale.set(it.scaleXZ, it.scaleY, it.scaleXZ)
+        dummy.updateMatrix()
+        for (let j = 0; j < detail.length; j++) {
+          detail[j].setMatrixAt(nearCount, finalMat.multiplyMatrices(dummy.matrix, tpl.primitives[j].localMatrix))
+        }
+        nearCount++
       }
-      this.buildingPlaceholders.delete(style)
     }
+    for (const inst of detail) {
+      inst.count = nearCount
+      inst.visible = nearCount > 0
+      if (!inst.visible) continue
+      inst.instanceMatrix.needsUpdate = true
+      inst.computeBoundingSphere()
+    }
+    // 远景沿用初次覆盖整个分桶的包围球，任何子集都不会被错误剔除。
+    batch.box.count = farCount
+    batch.box.visible = farCount > 0
+    batch.box.instanceMatrix.needsUpdate = true
   }
 
   /**
@@ -1995,7 +2376,7 @@ export class GuangzhouScene3D {
    * - gz-bldg-metro-exit：体育西路 / 珠江新城 / 广州塔 / 客村 4 座广州地铁玻璃钢构出入口
    */
   private async hydrateHeroLandmarksAndCivicBuildings() {
-    const [towerTpl, liedeTpl, haizhuTpl, gateTpl, mallTpl, metroTpl, busStopTpl, superchargerTpl] = await Promise.all([
+    const [towerTpl, liedeTpl, haizhuTpl, gateTpl, mallTpl, metroTpl, busStopTpl, superchargerTpl, roadSignTpl] = await Promise.all([
       this.assets.loadSceneTemplate('gz-landmark-canton-tower'),
       this.assets.loadSceneTemplate('gz-landmark-bridge-liede'),
       this.assets.loadSceneTemplate('gz-landmark-bridge-haizhu'),
@@ -2004,6 +2385,7 @@ export class GuangzhouScene3D {
       this.assets.loadSceneTemplate('gz-bldg-metro-exit'),
       this.assets.loadSceneTemplate('gz-prop-bus-stop'),
       this.assets.loadSceneTemplate('gz-prop-ev-supercharger'),
+      this.assets.loadSceneTemplate('gz-prop-road-sign-gz'),
     ])
     if (this.disposed) return
 
@@ -2238,6 +2620,370 @@ export class GuangzhouScene3D {
         this.getChunkGroup(ev.x, ev.z).add(station)
       }
     }
+
+    // 9. 广州主干道蓝底 F 型悬臂道路指路牌（覆盖花城大道/天河路/临江大道/阅江西路与三座跨江桥入口）
+    // 模型规范：底座在 (0,0,0)，悬臂向 +X 伸展 4.8m，牌面朝 +Z。
+    // 因此沿 +X 行驶（往东，车辆在 +Z 侧人行道外）立柱放 z+15.5、rotY=-PI/2 时：悬臂指向 -Z（马路中央）、牌面朝 -X（迎向东行车流）；
+    // 沿 -X 行驶（往西）立柱放 z-15.5、rotY=+PI/2：悬臂指向 +Z（马路中央）、牌面朝 +X（迎向西行车流）；
+    // 沿 +Z 行驶（往南过桥）立柱放 x-14.5、rotY=PI：悬臂指向 +X（迎桥面）不对，rotY=PI 时 +X 变 -X，故立柱放 x+14.5、rotY=PI 时悬臂指 -X、牌面朝 -Z（迎向南行车流）。
+    if (roadSignTpl) {
+      const roadSigns: readonly { x: number; z: number; rotY: number; title: string; sub: string }[] = [
+        // 花城大道东行（立柱放于路口东侧 55m 处，悬臂干净跨过东行车道，不与信号灯重叠）
+        { x: -165, z: -224.5, rotY: -Math.PI / 2, title: '↑ 猎德大桥 · 石牌东', sub: '← 天河城   花城大道东   珠江新城 →' },
+        { x: 460, z: -224.5, rotY: -Math.PI / 2, title: '↑ 石牌东 · 岗顶', sub: '猎德大道 → 猎德大桥 · 琶洲' },
+        // 花城大道西行
+        { x: 120, z: -255.5, rotY: Math.PI / 2, title: '↑ 体育西 · 老西关', sub: '广州大道 → 广州大桥 · 客村' },
+        // 天河路东/西行
+        { x: -240, z: -604.5, rotY: -Math.PI / 2, title: '↑ 天河城 · 体育中心', sub: '天河路东 · 前方商圈请控速' },
+        { x: 520, z: -635.5, rotY: Math.PI / 2, title: '↑ 体育西 · 环市东', sub: '天河路西 · 限速 60 km/h' },
+        // 临江大道与三桥北引桥
+        { x: 180, z: 135.5, rotY: -Math.PI / 2, title: '↑ 猎德大桥 · 临江东', sub: '← 珠江新城 CBD   珠江北岸' },
+        { x: LIEDE_BRIDGE_X + 13.8, z: 68, rotY: Math.PI, title: '↑ 猎德大桥 · 琶洲', sub: '双向六车道 · 非机动车靠右侧' },
+        { x: GUANGZHOU_BRIDGE_X + 13.8, z: 68, rotY: Math.PI, title: '↑ 广州大桥 · 广州塔', sub: '早晚高峰易缓行 · 可绕行猎德桥' },
+        { x: HAIZHU_BRIDGE_X + 13.8, z: 68, rotY: Math.PI, title: '↑ 海珠桥 · 海珠广场', sub: '老城区历史钢桥 · 礼让行人' },
+        // 阅江西路（珠江南岸）
+        { x: 120, z: 455.5, rotY: -Math.PI / 2, title: '↑ 广州塔 · 琶洲会展', sub: '阅江西路东 · 滨江景观带' },
+      ]
+      for (const rs of roadSigns) {
+        const signModel = roadSignTpl.scene.clone(true)
+        signModel.position.set(rs.x, 0.16, rs.z)
+        signModel.rotation.y = rs.rotY
+        signModel.traverse(obj => {
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = !this.night
+            obj.receiveShadow = true
+          }
+        })
+        const face = findNodeByName(signModel, 'SignFace')
+        if (face instanceof THREE.Mesh) {
+          const tex = this.trackTex(makeSignTexture('#0c54a8', '#ffffff', rs.title, rs.sub, 768, 400, '#eef4ff', 58))
+          tex.flipY = false
+          face.material = this.trackDerivedMat(new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.32,
+            metalness: 0.06,
+            emissive: new THREE.Color(0xffffff),
+            emissiveMap: tex,
+            emissiveIntensity: this.night ? 0.52 : 0.08,
+          }))
+        }
+        this.getChunkGroup(rs.x, rs.z).add(signModel)
+      }
+    }
+
+    // 9. 并行挂载第二/三批全部英雄地标、广场景观、游轮、大龙门架、微巷门与执勤交警/人群
+    void this.hydrateBatch23WorldAssets()
+  }
+
+  /**
+   * 异步接入执行单 23 第二/三批全城资产：
+   * - 西塔 IFC / 东塔 CTF / 广州大桥主桥 / 琶洲会展中心 / 珠江双层游轮
+   * - 30m 跨路桁架指路龙门架 / D 级微巷限宽门
+   * - 花城与广州塔广场喷泉、木条长椅矮灯、地铁口共享单车阵列、街角市政配电箱
+   * - 执勤路口交警 + 广州交警巡逻车 + 地铁口/商圈/广场静态市民人群
+   */
+  private async hydrateBatch23WorldAssets() {
+    const [
+      westTpl, eastTpl, gzBridgeTpl, pazhouTpl, boatTpl, gantryTpl, alleyTpl,
+      fountainTpl, benchInstTpl, bikesInstTpl, utilInstTpl,
+      policeTpl, policeCarTpl,
+      ped1, ped2, ped3, ped4, ped6,
+    ] = await Promise.all([
+      this.assets.loadSceneTemplate('gz-landmark-west-tower'),
+      this.assets.loadSceneTemplate('gz-landmark-east-tower'),
+      this.assets.loadSceneTemplate('gz-landmark-bridge-guangzhou'),
+      this.assets.loadSceneTemplate('gz-bldg-pazhou-expo'),
+      this.assets.loadSceneTemplate('gz-prop-pearl-boat'),
+      this.assets.loadSceneTemplate('gz-prop-overhead-gantry'),
+      this.assets.loadSceneTemplate('gz-prop-alley-gate'),
+      this.assets.loadSceneTemplate('gz-prop-plaza-fountain'),
+      this.assets.loadInstancedTemplate('gz-prop-plaza-bench'),
+      this.assets.loadInstancedTemplate('gz-prop-shared-bikes'),
+      this.assets.loadInstancedTemplate('gz-prop-utility-box'),
+      this.assets.loadSceneTemplate('gz-npc-traffic-police'),
+      this.assets.loadSceneTemplate('gz-npc-car-police'),
+      this.assets.loadSceneTemplate('gz-npc-ped-01'),
+      this.assets.loadSceneTemplate('gz-npc-ped-02'),
+      this.assets.loadSceneTemplate('gz-npc-ped-03'),
+      this.assets.loadSceneTemplate('gz-npc-ped-04'),
+      this.assets.loadSceneTemplate('gz-npc-ped-06'),
+    ])
+    if (this.disposed) return
+
+    const enableShadow = (root: THREE.Object3D) => {
+      root.traverse(obj => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = !this.night
+          obj.receiveShadow = true
+        }
+      })
+    }
+
+    // 1. 珠江新城西塔 IFC（替换 14 边圆柱占位）
+    if (westTpl) {
+      const west = westTpl.scene.clone(true)
+      west.position.set(70, 0.25, -60)
+      enableShadow(west)
+      this.scene.add(west)
+      if (this.westTowerPlaceholder) {
+        this.scene.remove(this.westTowerPlaceholder)
+        this.disposeLocalSubtree(this.westTowerPlaceholder)
+        this.westTowerPlaceholder = null
+      }
+    }
+
+    // 2. 珠江新城东塔 CTF（替换三段叠盒占位）
+    if (eastTpl) {
+      const east = eastTpl.scene.clone(true)
+      east.position.set(440, 0.25, -60)
+      enableShadow(east)
+      this.scene.add(east)
+      for (const old of this.eastTowerPlaceholders) {
+        this.scene.remove(old)
+        this.disposeLocalSubtree(old)
+      }
+      this.eastTowerPlaceholders = []
+    }
+
+    // 3. 广州大桥主桥连续梁、V 型墩与中分带双臂花瓣灯
+    if (gzBridgeTpl) {
+      const midZ = (BRIDGE_START_Z + BRIDGE_END_Z) / 2
+      const bridge = gzBridgeTpl.scene.clone(true)
+      bridge.position.set(GUANGZHOU_BRIDGE_X, -3.7, midZ)
+      enableShadow(bridge)
+      this.scene.add(bridge)
+    }
+
+    // 4. 琶洲国际会展中心波浪钢构展馆（坐落于 s6 琶洲东会展中心）
+    if (pazhouTpl) {
+      const expo = pazhouTpl.scene.clone(true)
+      expo.position.set(1240, 0.16, 730)
+      enableShadow(expo)
+      this.getChunkGroup(1240, 730).add(expo)
+    }
+
+    // 5. 珠江夜游双层观光游轮（替换 3 艘叠盒游船，保留动态巡航）
+    if (boatTpl && this.boats.length) {
+      for (const b of this.boats) {
+        const cruise = boatTpl.scene.clone(true)
+        // GLB 船艏朝 +Z，沿东西江面航行旋转至 ±X
+        cruise.rotation.y = b.dir === 1 ? Math.PI / 2 : -Math.PI / 2
+        cruise.position.y = -1.25
+        while (b.mesh.children.length) {
+          const old = b.mesh.children[0]
+          b.mesh.remove(old)
+          this.disposeLocalSubtree(old)
+        }
+        b.mesh.add(cruise)
+      }
+    }
+
+    // 6. 5 处 30m 跨路空间三角桁架大型指路龙门架
+    if (gantryTpl && this.overheadGantryHosts.length) {
+      for (const host of this.overheadGantryHosts) {
+        const gantry = gantryTpl.scene.clone(true)
+        gantry.position.set(host.x, 0, host.z)
+        gantry.rotation.y = host.rotY
+        enableShadow(gantry)
+        const tex = this.trackTex(makeSignTexture('#0e58a3', '#ffffff', host.title, host.sub, 768, 200, '#eef4ff', 44))
+        tex.flipY = false
+        const signMat = this.trackDerivedMat(new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.34,
+          emissive: new THREE.Color(0xffffff),
+          emissiveMap: tex,
+          emissiveIntensity: this.night ? 0.6 : 0.08,
+        }))
+        for (const nm of ['SignFace', 'SignFaceBack']) {
+          const face = findNodeByName(gantry, nm)
+          if (face instanceof THREE.Mesh) face.material = signMat
+        }
+        this.scene.add(gantry)
+        this.scene.remove(host.placeholder)
+        this.disposeLocalSubtree(host.placeholder)
+      }
+      this.overheadGantryHosts = []
+    }
+
+    // 7. 6 处 D 级城中村微巷限宽石墩与禁行立牌
+    if (alleyTpl && this.alleyGateHosts.length) {
+      for (const host of this.alleyGateHosts) {
+        const gate = alleyTpl.scene.clone(true)
+        gate.position.set(host.x, 0.02, host.z)
+        gate.rotation.y = host.rotY
+        enableShadow(gate)
+        host.parent.add(gate)
+        host.parent.remove(host.placeholder)
+        this.disposeLocalSubtree(host.placeholder)
+      }
+      this.alleyGateHosts = []
+    }
+
+    // 8. 花城广场 & 广州塔广场多层石材喷泉水景（3 座）
+    if (fountainTpl) {
+      const fountainPts: readonly [number, number][] = [
+        [155, -60],
+        [355, -60],
+        [250, 560],
+      ]
+      for (const [fx, fz] of fountainPts) {
+        const f = fountainTpl.scene.clone(true)
+        f.position.set(fx, 0.28, fz)
+        enableShadow(f)
+        this.getChunkGroup(fx, fz).add(f)
+      }
+    }
+
+    const dummy = new THREE.Object3D()
+    const finalMat = new THREE.Matrix4()
+    const mountInstancedList = (
+      tpl: LoadedBuildingTemplate | null,
+      items: readonly { x: number; y: number; z: number; yaw: number }[],
+    ) => {
+      if (!tpl || items.length === 0) return
+      const buckets = new Map<string, { cx: number; cz: number; list: typeof items[number][] }>()
+      for (const it of items) {
+        const { cx, cz } = chunkCoordAt(it.x, it.z)
+        const key = `${cx},${cz}`
+        let bkt = buckets.get(key)
+        if (!bkt) { bkt = { cx, cz, list: [] }; buckets.set(key, bkt) }
+        bkt.list.push(it)
+      }
+      for (const bkt of buckets.values()) {
+        const grp = this.getChunkGroup(bkt.cx * CHUNK_SIZE - WORLD_HALF_X + 10, bkt.cz * CHUNK_SIZE - WORLD_HALF_Z + 10)
+        for (const prim of tpl.primitives) {
+          const inst = new THREE.InstancedMesh(prim.geometry, prim.material, bkt.list.length)
+          bkt.list.forEach((it, idx) => {
+            dummy.position.set(it.x, it.y, it.z)
+            dummy.rotation.set(0, it.yaw, 0)
+            dummy.scale.set(1, 1, 1)
+            dummy.updateMatrix()
+            finalMat.multiplyMatrices(dummy.matrix, prim.localMatrix)
+            inst.setMatrixAt(idx, finalMat)
+          })
+          inst.instanceMatrix.needsUpdate = true
+          inst.computeBoundingSphere()
+          inst.castShadow = !this.night
+          inst.receiveShadow = true
+          grp.add(inst)
+        }
+      }
+    }
+
+    // 9. 花城广场 & 广州塔广场 & 滨江休闲长椅与庭院矮灯（InstancedMesh 批量合批）
+    const benches: { x: number; y: number; z: number; yaw: number }[] = []
+    for (const bx of [-40, 12, 128, 182, 315, 370, 505, 555]) {
+      benches.push({ x: bx, y: 0.28, z: -188, yaw: 0 })
+      benches.push({ x: bx, y: 0.28, z: 68, yaw: Math.PI })
+    }
+    for (const bx of [60, 130, 200, 300, 370, 440]) {
+      benches.push({ x: bx, y: 0.28, z: 486, yaw: 0 })
+      benches.push({ x: bx, y: 0.28, z: 630, yaw: Math.PI })
+    }
+    mountInstancedList(benchInstTpl, benches)
+
+    // 10. 地铁出入口、天河城商圈与城中村口成排共享单车停放阵列
+    const bikeRows: { x: number; y: number; z: number; yaw: number }[] = [
+      { x: 26, y: 0.16, z: -640, yaw: 0 },
+      { x: 135, y: 0.16, z: -219, yaw: Math.PI },
+      { x: 176, y: 0.16, z: 461, yaw: Math.PI },
+      { x: -418, y: 0.16, z: 461, yaw: Math.PI },
+      { x: 195, y: 0.16, z: -640, yaw: 0 },
+      { x: 395, y: 0.16, z: -640, yaw: 0 },
+      { x: 1025, y: 0.16, z: -259, yaw: 0 },
+      { x: -508, y: 0.16, z: 461, yaw: Math.PI },
+    ]
+    mountInstancedList(bikesInstTpl, bikeRows)
+
+    // 11. 广州街角市政配电变电箱与室外消防栓
+    const utilBoxes: { x: number; y: number; z: number; yaw: number }[] = [
+      { x: -255, y: 0.16, z: -222, yaw: Math.PI },
+      { x: 525, y: 0.16, z: -258, yaw: 0 },
+      { x: 960, y: 0.16, z: -258, yaw: 0 },
+      { x: -640, y: 0.16, z: -602, yaw: Math.PI },
+      { x: 20, y: 0.16, z: 102, yaw: 0 },
+      { x: 760, y: 0.16, z: 458, yaw: Math.PI },
+      { x: -720, y: 0.16, z: 458, yaw: Math.PI },
+      { x: -1260, y: 0.16, z: -222, yaw: Math.PI },
+    ]
+    mountInstancedList(utilInstTpl, utilBoxes)
+
+    // 12. 全部 enforcement 执勤路口部署「广州路口执勤交警」与重点路口停靠「广州交警巡逻车」
+    if (policeTpl) {
+      let idx = 0
+      for (const inter of INTERSECTIONS) {
+        if (!inter.enforcement) continue
+        const officer = policeTpl.scene.clone(true)
+        const ox = inter.x + 15.8
+        const oz = inter.z + 15.8
+        officer.position.set(ox, 0.16, oz)
+        officer.rotation.y = -Math.PI * 0.75
+        enableShadow(officer)
+        const armR = findNodeByName(officer, 'Arm.R')
+        if (armR) this.policeArmNodes.push(armR)
+        this.getChunkGroup(ox, oz).add(officer)
+
+        if (policeCarTpl && idx % 2 === 0) {
+          const pCar = policeCarTpl.scene.clone(true)
+          const cx = inter.x + 25.5
+          const cz = inter.z + 10.6
+          pCar.position.set(cx, roadHeightAt(cx, cz), cz)
+          pCar.rotation.y = -Math.PI / 2
+          enableShadow(pCar)
+          this.getChunkGroup(cx, cz).add(pCar)
+        }
+        idx++
+      }
+    }
+
+    // 13. 地铁口、公交站、花城广场与广州塔广场静态候车/休闲市民人群（增强街头活人气）
+    const idlePeds = [ped1, ped2, ped3, ped4, ped6].filter((t): t is LoadedSceneTemplate => !!t)
+    if (idlePeds.length) {
+      const crowdSpots: readonly { x: number; z: number; yaw: number; color: number }[] = [
+        // 地铁口与商圈候车人群
+        { x: 14, z: -641, yaw: 0.2, color: 0x3b6e94 },
+        { x: 21, z: -640, yaw: -0.3, color: 0xc75c48 },
+        { x: 121, z: -220, yaw: Math.PI - 0.2, color: 0xe2b857 },
+        { x: 129, z: -220, yaw: Math.PI + 0.3, color: 0x458a66 },
+        { x: 162, z: 461, yaw: Math.PI, color: 0x6c6582 },
+        { x: 169, z: 462, yaw: Math.PI - 0.4, color: 0xd8dce3 },
+        { x: -426, z: 461, yaw: Math.PI + 0.2, color: 0x3b6e94 },
+        // 公交站候车人群
+        { x: -194, z: -635.8, yaw: 0, color: 0xc75c48 },
+        { x: 186, z: -224.2, yaw: Math.PI, color: 0x458a66 },
+        { x: 351, z: 104.2, yaw: 0, color: 0x8ea4b8 },
+        { x: 111, z: 455.8, yaw: Math.PI, color: 0xd4a948 },
+        // 花城广场 & 广州塔广场漫步赏景市民
+        { x: 148, z: -52, yaw: 0.6, color: 0xe8e4d8 },
+        { x: 162, z: -55, yaw: -0.8, color: 0x3b6e94 },
+        { x: 350, z: -52, yaw: 1.1, color: 0xc75c48 },
+        { x: 242, z: 552, yaw: 0.4, color: 0x458a66 },
+        { x: 258, z: 554, yaw: -0.5, color: 0xd4a948 },
+      ]
+      crowdSpots.forEach((pt, idx) => {
+        const tpl = idlePeds[idx % idlePeds.length]
+        const ped = tpl.scene.clone(true)
+        let topMat: THREE.MeshStandardMaterial | null = null
+        ped.traverse(obj => {
+          if (!(obj instanceof THREE.Mesh)) return
+          obj.castShadow = !this.night
+          obj.receiveShadow = true
+          const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material
+          if (mat instanceof THREE.MeshStandardMaterial && mat.name === 'TopCloth') {
+            if (!topMat) {
+              topMat = this.trackDerivedMat(mat.clone())
+              topMat.color.setHex(pt.color)
+            }
+            obj.material = topMat
+          }
+        })
+        ped.position.set(pt.x, 0.18, pt.z)
+        ped.rotation.y = pt.yaw
+        this.getChunkGroup(pt.x, pt.z).add(ped)
+        this.waitingPedestrians.push(ped)
+        this.lastLodX = Infinity
+      })
+    }
   }
 
   /** 单 Draw Call 相机循环 3D 岭南阵雨粒子系统（640 根斜雨丝，晴天隐藏零开销） */
@@ -2352,6 +3098,8 @@ export class GuangzhouScene3D {
         g.add(holder)
         if (poi.kind === 'shop') {
           this.shopPoiHosts.push({ poi, group: g, placeholder: holder })
+        } else if (poi.kind === 'home') {
+          this.facilityPoiHosts.push({ poi, kind: 'home_stair', group: g, placeholder: holder, localZ: 0.4 })
         }
       } else if (poi.kind === 'guard') {
         const holder = new THREE.Group()
@@ -2363,9 +3111,13 @@ export class GuangzhouScene3D {
         g.add(holder)
         this.facilityPoiHosts.push({ poi, kind: 'guard', group: g, placeholder: holder, localZ: 1.15 })
       } else {
-        const facilityKind: FacilityKind | null = poi.kind === 'dropoff'
-          ? (poi.buildingMeta?.hasLocker ? 'locker' : poi.buildingMeta?.hasGuardPost ? 'guard' : null)
-          : null
+        const facilityKind: FacilityKind | null = poi.kind === 'repair'
+          ? 'repair'
+          : poi.id === 'drop.canton_awning'
+            ? 'canton_awning'
+            : poi.kind === 'dropoff'
+              ? (poi.buildingMeta?.hasLocker ? 'locker' : poi.buildingMeta?.hasGuardPost ? 'guard' : null)
+              : null
         const holder = new THREE.Group()
         const color = poi.kind === 'repair' ? 0x356a96 : poi.buildingMeta?.hasLocker ? 0xd9a432 : 0x35708a
         const shelter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.5, 1.4), new THREE.MeshStandardMaterial({ color, roughness: 0.7 }))
@@ -2374,14 +3126,20 @@ export class GuangzhouScene3D {
         const tex = this.trackTex(makeSignTexture('#25424c', '#f7f1de', poi.name, '', 384, 96, '#d9c390', 28))
         const board = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 0.9), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }))
         board.position.set(0, facilityKind === 'guard' ? 3.35 : 3.05, facilityKind === 'guard' ? 1.15 : 0.65)
-        g.add(holder, board)
+        // 含自带 SignFace 的精模（修车档/蓝棚）把字牌归入 placeholder，加载后由精模原生灯箱替代
+        if (facilityKind === 'repair' || facilityKind === 'canton_awning') {
+          holder.add(board)
+          g.add(holder)
+        } else {
+          g.add(holder, board)
+        }
         if (facilityKind) {
           this.facilityPoiHosts.push({
             poi,
             kind: facilityKind,
             group: g,
             placeholder: holder,
-            localZ: facilityKind === 'guard' ? 1.15 : 0.55,
+            localZ: facilityKind === 'guard' ? 1.15 : facilityKind === 'canton_awning' ? 1.2 : 0.55,
           })
         }
       }
@@ -2395,10 +3153,14 @@ export class GuangzhouScene3D {
 
   private async hydrateFacilityPois() {
     if (this.facilityPoiHosts.length === 0) return
-    const [chargerTpl, lockerTpl, guardTpl] = await Promise.all([
+    const [chargerTpl, lockerTpl, guardTpl, repairTpl, awningTpl, stairTpl, guardNpcTpl] = await Promise.all([
       this.assets.loadSceneTemplate(FACILITY_ASSET_ID.charger),
       this.assets.loadSceneTemplate(FACILITY_ASSET_ID.locker),
       this.assets.loadSceneTemplate(FACILITY_ASSET_ID.guard),
+      this.assets.loadSceneTemplate(FACILITY_ASSET_ID.repair),
+      this.assets.loadSceneTemplate(FACILITY_ASSET_ID.canton_awning),
+      this.assets.loadSceneTemplate(FACILITY_ASSET_ID.home_stair),
+      this.assets.loadSceneTemplate('gz-npc-guard'),
     ])
     if (this.disposed) return
 
@@ -2406,6 +3168,9 @@ export class GuangzhouScene3D {
       charger: chargerTpl,
       locker: lockerTpl,
       guard: guardTpl,
+      repair: repairTpl,
+      canton_awning: awningTpl,
+      home_stair: stairTpl,
     }
 
     for (const host of this.facilityPoiHosts) {
@@ -2413,6 +3178,12 @@ export class GuangzhouScene3D {
       if (!tpl) continue
       const model = tpl.scene.clone(true)
       model.position.set(0, 0, host.localZ)
+      if (host.kind === 'home_stair') {
+        model.scale.setScalar(0.82)
+        // 住所锚点在临街一侧，楼梯模型原点却位于室内。让院墙前缘退到锚点，
+        // 给停车点和车后追随相机留出完整空间，保持原有出车位置和朝向。
+        model.position.z += host.localZ - new THREE.Box3().setFromObject(model).max.z
+      }
       model.traverse(obj => {
         if (!(obj instanceof THREE.Mesh)) return
         obj.castShadow = !this.night
@@ -2424,6 +3195,38 @@ export class GuangzhouScene3D {
           obj.material = cloned
         }
       })
+
+      // 修车补胎档 & 广州塔蓝棚原生 SignFace 动态挂牌
+      if (host.kind === 'repair' || host.kind === 'canton_awning') {
+        const signFace = findNodeByName(model, 'SignFace')
+        if (signFace instanceof THREE.Mesh) {
+          const bg = host.kind === 'repair' ? '#16477a' : '#16528e'
+          const tex = this.trackTex(makeSignTexture(bg, '#f7f3e6', host.poi.name, '', 512, 128, '#e5dfcf', 40))
+          tex.flipY = false
+          signFace.material = this.trackDerivedMat(new THREE.MeshStandardMaterial({
+            map: tex,
+            roughness: 0.4,
+            emissive: new THREE.Color(0xffffff),
+            emissiveMap: tex,
+            emissiveIntensity: this.night ? 0.65 : 0.08,
+          }))
+        }
+      }
+
+      // 社区保安岗亭旁自动站岗一位社区保安（老何/门岗值班人员）
+      if (host.kind === 'guard' && guardNpcTpl) {
+        const guardNpc = guardNpcTpl.scene.clone(true)
+        guardNpc.position.set(2.35, 0, host.localZ + 0.55)
+        guardNpc.rotation.y = -0.25
+        guardNpc.traverse(obj => {
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = !this.night
+            obj.receiveShadow = true
+          }
+        })
+        host.group.add(guardNpc)
+      }
+
       host.group.add(model)
       host.group.remove(host.placeholder)
       this.disposeLocalSubtree(host.placeholder)
@@ -2433,16 +3236,27 @@ export class GuangzhouScene3D {
 
   private async hydrateShopPois() {
     if (this.shopPoiHosts.length === 0) return
-    const [shopTpl, rackTpl, bagTpl] = await Promise.all([
+    const [shopTpl, modernTpl, roastTpl, rackTpl, bagTpl, clerkTpl] = await Promise.all([
       this.assets.loadSceneTemplate('gz-shop-front'),
+      this.assets.loadSceneTemplate('gz-shop-modern'),
+      this.assets.loadSceneTemplate('gz-shop-roast'),
       this.assets.loadSceneTemplate('gz-pickup-rack'),
       this.assets.loadSceneTemplate('gz-soup-bag'),
+      this.assets.loadSceneTemplate('gz-npc-shop-clerk'),
     ])
     if (this.disposed || !shopTpl) return
 
+    const shopTplById: Record<string, LoadedSceneTemplate | null> = {
+      'gz-shop-front': shopTpl,
+      'gz-shop-modern': modernTpl,
+      'gz-shop-roast': roastTpl,
+    }
+
     for (const host of this.shopPoiHosts) {
       const theme = SHOP_THEMES[host.poi.id] ?? DEFAULT_SHOP_THEME
-      const shopModel = shopTpl.scene.clone(true)
+      const wantId = SHOP_MODEL_ID[host.poi.id] ?? 'gz-shop-front'
+      const chosenTpl = shopTplById[wantId] ?? shopTpl
+      const shopModel = chosenTpl.scene.clone(true)
 
       // 差异化各商铺雨棚配色并按时段柔和调校店内灯光与阴影
       shopModel.traverse(obj => {
@@ -2451,7 +3265,7 @@ export class GuangzhouScene3D {
         obj.receiveShadow = true
         const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material
         if (!mat) return
-        if (mat.name === 'Awning deep green' && mat instanceof THREE.MeshStandardMaterial && theme.awningHex !== 0x235a4c) {
+        if ((mat.name === 'Awning deep green' || mat.name === 'AwningFabric') && mat instanceof THREE.MeshStandardMaterial && theme.awningHex !== 0x235a4c) {
           const cloned = this.trackDerivedMat(mat.clone())
           cloned.color.setHex(theme.awningHex)
           obj.material = cloned
@@ -2461,6 +3275,20 @@ export class GuangzhouScene3D {
           obj.material = cloned
         }
       })
+
+      // 在店铺出餐口/门前安排一位广式街坊餐饮店员
+      if (clerkTpl) {
+        const clerk = clerkTpl.scene.clone(true)
+        clerk.position.set(-0.95, 0, 0.45)
+        clerk.rotation.y = 0.15
+        clerk.traverse(obj => {
+          if (obj instanceof THREE.Mesh) {
+            obj.castShadow = !this.night
+            obj.receiveShadow = true
+          }
+        })
+        host.group.add(clerk)
+      }
 
       // 在 SignFace 上动态贴当前店铺中文招牌（glTF 标准 UV 须 flipY = false）
       const signFace = findNodeByName(shopModel, 'SignFace')
@@ -2646,15 +3474,21 @@ export class GuangzhouScene3D {
       const canopyMat = bkt.species === 'kapok' ? kapokMat : bkt.species === 'palm' ? palmMat : banyanMat
       const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, bkt.items.length)
 
+      // 树冠中心和半径按对应 GLB 包围盒取值，避免高挑的椰树投出低矮的球形影子。
+      const palm = bkt.species === 'palm'
+      const crownY = palm ? 9.55 : bkt.species === 'kapok' ? 7.95 : 6.6
+      const crownH = palm ? 1.05 : bkt.species === 'kapok' ? 2.45 : 2.0
+      const crownR = palm ? 2.65 : 3.55
+      const trunkH = crownY - crownH + 0.35
       bkt.items.forEach((t, i) => {
-        dummy.position.set(t.x, 0.16 + 2.6 * t.scale, t.z)
+        dummy.position.set(t.x, 0.16 + trunkH * 0.5 * t.scale, t.z)
         dummy.rotation.set(0, t.yaw, 0)
-        dummy.scale.set(t.scale, t.scale, t.scale)
+        dummy.scale.set(t.scale, t.scale * trunkH / 5.2, t.scale)
         dummy.updateMatrix()
         trunks.setMatrixAt(i, dummy.matrix)
 
-        dummy.position.set(t.x, 0.16 + 6.0 * t.scale, t.z)
-        dummy.scale.set(t.scale * 1.05, t.scale * 0.85, t.scale * 1.05)
+        dummy.position.set(t.x, 0.16 + crownY * t.scale, t.z)
+        dummy.scale.set(crownR, crownH, crownR).multiplyScalar(t.scale / 3)
         dummy.updateMatrix()
         canopies.setMatrixAt(i, dummy.matrix)
       })
@@ -2692,12 +3526,18 @@ export class GuangzhouScene3D {
    * - gz-prop-street-lamp：替换全城双臂高杆 LED 路灯
    * - gz-prop-flower-planter：沿花城大道 / 临江大道 / 阅江西路 / 天河路铺设岭南花箱
    * - gz-prop-stone-bollard：沿主干道与广场人行道边缘铺设花岗岩防撞石球
+   * - gz-prop-road-fence：沿 A 级主干道中央双黄线中分带铺设广州京式银白隔离护栏（避让路口）
+   * - gz-prop-qilou-arch：沿老西关示范街区人行道铺设岭南骑楼拱廊模块
+   * - gz-prop-ac-unit：沿石牌东城中村与海珠老社区临街立面二至三层挂载空调外机
    */
   private async hydrateStreetFurniture(lampBuckets: Map<string, { x: number; z: number }[]>) {
-    const [lampTpl, planterTpl, bollardTpl] = await Promise.all([
+    const [lampTpl, planterTpl, bollardTpl, fenceTpl, qilouArchTpl, acUnitTpl] = await Promise.all([
       this.assets.loadInstancedTemplate('gz-prop-street-lamp'),
       this.assets.loadInstancedTemplate('gz-prop-flower-planter'),
       this.assets.loadInstancedTemplate('gz-prop-stone-bollard'),
+      this.assets.loadInstancedTemplate('gz-prop-road-fence'),
+      this.assets.loadInstancedTemplate('gz-prop-qilou-arch'),
+      this.assets.loadInstancedTemplate('gz-prop-ac-unit'),
     ])
     if (this.disposed) return
 
@@ -2796,6 +3636,131 @@ export class GuangzhouScene3D {
         }
       }
     }
+
+    // 3. 沿全城 A 级东西主干道与南北主干道中分带双黄线铺设连续广州京式银白道路隔离护栏（每段 3.18m 按 3.22m 严密衔接，避让所有路口 30m 与跨江桥面）
+    if (fenceTpl) {
+      const fenceBuckets = new Map<string, { x: number; z: number; yaw: number }[]>()
+      const pushFence = (x: number, z: number, yaw: number) => {
+        const { cx, cz } = chunkCoordAt(x, z)
+        const key = `${cx},${cz}`
+        let fb = fenceBuckets.get(key)
+        if (!fb) { fb = []; fenceBuckets.set(key, fb) }
+        fb.push({ x, z, yaw })
+      }
+      // 东西向 5 条 A 级主干道（修正阅江西路 440 并补齐黄埔大道 -1020 与临江大道 120）
+      for (const rz of [-1020, -620, -240, 120, 440]) {
+        for (let fx = -1390; fx <= 1390; fx += 3.22) {
+          if (nsRoads.some(rx => Math.abs(fx - rx) < 30)) continue
+          pushFence(fx, rz, 0)
+        }
+      }
+      // 南北向主干道中分带（避让东西路口 30m 与珠江桥面 z ∈ [130, 420]）
+      const ewRoads = [-1020, -620, -240, 120, 440, 1020]
+      for (const rx of [HAIZHU_BRIDGE_X, GUANGZHOU_BRIDGE_X, LIEDE_BRIDGE_X]) {
+        for (let fz = -980; fz <= 980; fz += 3.22) {
+          if (fz > 132 && fz < 424) continue
+          if (ewRoads.some(rz => Math.abs(fz - rz) < 30)) continue
+          pushFence(rx, fz, Math.PI / 2)
+        }
+      }
+      const distantFence = makeDistantFence()
+      const distantMaterial = new THREE.MeshLambertMaterial({ color: 0xeaeeef, side: THREE.DoubleSide })
+      for (const [key, list] of fenceBuckets.entries()) {
+        const [cx, cz] = key.split(',').map(Number)
+        const grp = this.getChunkGroup(cx * CHUNK_SIZE - WORLD_HALF_X + 10, cz * CHUNK_SIZE - WORLD_HALF_Z + 10)
+        const far = new THREE.InstancedMesh(distantFence, distantMaterial, list.length)
+        list.forEach((f, i) => far.setMatrixAt(i, finalMat.makeRotationY(f.yaw).setPosition(f.x, 0.04, f.z)))
+        far.computeBoundingSphere()
+        far.boundingSphere!.radius += 1
+        grp.add(far)
+        const detail = fenceTpl.primitives.map(prim => {
+          const inst = new THREE.InstancedMesh(prim.geometry, prim.material, list.length)
+          inst.count = 0
+          inst.visible = false
+          inst.boundingSphere = far.boundingSphere
+          grp.add(inst)
+          return inst
+        })
+        this.fenceBatches.push({ group: grp, items: list, near: new Uint8Array(list.length), detail, far, template: fenceTpl })
+      }
+      this.lastLodX = Infinity
+    }
+
+    // 4. 老西关示范街区人行道骑楼拱券廊柱合批（仅老西关区块临街边，避让路口与 POI）
+    if (qilouArchTpl) {
+      const archBuckets = new Map<string, { x: number; z: number; yaw: number }[]>()
+      for (const block of CITY_BLOCKS) {
+        if (block.district !== 'oldtown') continue
+        for (const [zEdge, yaw] of [[block.minZ + 1.8, Math.PI], [block.maxZ - 1.8, 0]] as const) {
+          for (let ax = block.minX + 12; ax <= block.maxX - 12; ax += 12) {
+            if (POIS.some(p => Math.hypot(ax - p.anchorX, zEdge - p.anchorZ) < 16)) continue
+            const { cx, cz } = chunkCoordAt(ax, zEdge)
+            const key = `${cx},${cz}`
+            let ab = archBuckets.get(key)
+            if (!ab) { ab = []; archBuckets.set(key, ab) }
+            ab.push({ x: ax, z: zEdge, yaw })
+          }
+        }
+      }
+      for (const [key, list] of archBuckets.entries()) {
+        const [cx, cz] = key.split(',').map(Number)
+        const grp = this.getChunkGroup(cx * CHUNK_SIZE - WORLD_HALF_X + 10, cz * CHUNK_SIZE - WORLD_HALF_Z + 10)
+        for (const prim of qilouArchTpl.primitives) {
+          const inst = new THREE.InstancedMesh(prim.geometry, prim.material, list.length)
+          list.forEach((a, idx) => {
+            dummy.position.set(a.x, 0.16, a.z)
+            dummy.rotation.set(0, a.yaw, 0)
+            dummy.scale.set(1, 1, 1)
+            dummy.updateMatrix()
+            finalMat.multiplyMatrices(dummy.matrix, prim.localMatrix)
+            inst.setMatrixAt(idx, finalMat)
+          })
+          inst.instanceMatrix.needsUpdate = true
+          inst.computeBoundingSphere()
+          grp.add(inst)
+        }
+      }
+    }
+
+    // 5. 石牌东城中村与海珠老社区临街建筑外墙二至三层空调外机合批（增强广州生活烟火气）
+    if (acUnitTpl) {
+      const acBuckets = new Map<string, { x: number; y: number; z: number; yaw: number }[]>()
+      for (const block of CITY_BLOCKS) {
+        if (block.district !== 'village' && block.district !== 'haizhu') continue
+        for (const [zEdge, yaw] of [[block.minZ + 2.4, Math.PI], [block.maxZ - 2.4, 0]] as const) {
+          for (let ax = block.minX + 18; ax <= block.maxX - 18; ax += 26) {
+            if (POIS.some(p => Math.hypot(ax - p.anchorX, zEdge - p.anchorZ) < 16)) continue
+            const { cx, cz } = chunkCoordAt(ax, zEdge)
+            const key = `${cx},${cz}`
+            let acb = acBuckets.get(key)
+            if (!acb) { acb = []; acBuckets.set(key, acb) }
+            // 二层与三层外墙错落挂机
+            acb.push({ x: ax, y: 4.4, z: zEdge, yaw })
+            if (((Math.abs(Math.round(ax)) + Math.abs(Math.round(zEdge))) % 2) === 0) {
+              acb.push({ x: ax + 3.2, y: 7.5, z: zEdge, yaw })
+            }
+          }
+        }
+      }
+      for (const [key, list] of acBuckets.entries()) {
+        const [cx, cz] = key.split(',').map(Number)
+        const grp = this.getChunkGroup(cx * CHUNK_SIZE - WORLD_HALF_X + 10, cz * CHUNK_SIZE - WORLD_HALF_Z + 10)
+        for (const prim of acUnitTpl.primitives) {
+          const inst = new THREE.InstancedMesh(prim.geometry, prim.material, list.length)
+          list.forEach((u, idx) => {
+            dummy.position.set(u.x, u.y, u.z)
+            dummy.rotation.set(0, u.yaw, 0)
+            dummy.scale.set(1.15, 1.15, 1.15)
+            dummy.updateMatrix()
+            finalMat.multiplyMatrices(dummy.matrix, prim.localMatrix)
+            inst.setMatrixAt(idx, finalMat)
+          })
+          inst.instanceMatrix.needsUpdate = true
+          inst.computeBoundingSphere()
+          grp.add(inst)
+        }
+      }
+    }
   }
 
   private async hydrateLingnanTrees(
@@ -2824,7 +3789,6 @@ export class GuangzhouScene3D {
           })
           inst.instanceMatrix.needsUpdate = true
           inst.computeBoundingSphere()
-          inst.castShadow = !this.night
           inst.receiveShadow = true
           grp.add(inst)
         }
@@ -2833,8 +3797,14 @@ export class GuangzhouScene3D {
       const oldList = this.treePlaceholders.get(species)
       if (oldList) {
         for (const entry of oldList) {
-          entry.group.remove(entry.mesh)
-          entry.mesh.dispose()
+          if (this.night) {
+            entry.group.remove(entry.mesh)
+            entry.mesh.dispose()
+          } else {
+            // 白天复用首帧实例投影。主视口仍显示原树模，阴影不再重复绘制每层枝叶。
+            entry.mesh.layers.set(TREE_SHADOW_LAYER)
+            entry.mesh.castShadow = true
+          }
         }
         this.treePlaceholders.delete(species)
       }
@@ -2866,6 +3836,7 @@ export class GuangzhouScene3D {
       board.position.set(0, 9.1, 0)
       group.add(bar, board)
       this.scene.add(group)
+      this.overheadGantryHosts.push({ ...g, placeholder: group })
     }
   }
 
@@ -3055,14 +4026,96 @@ export class GuangzhouScene3D {
     return { root, exterior, cockpit, wheel, brakeMat, placeholder }
   }
 
+  private async mountDriver(controls: THREE.Object3D) {
+    const tpl = await this.assets.loadSceneTemplate(`gz-char-${driveSettingsState.character}`)
+    if (!tpl || this.disposed) return
+    const scooter = this.vehicleKind === 'scooter'
+    try {
+      // 先让 GPU 准备蒙皮材质，等待期间场景仍可驾驶。卸载后不再创建角色副本。
+      await this.renderer.compileAsync(tpl.scene, this.camera, this.scene)
+      if (this.disposed) return
+      const driver = createDriverRig(tpl, controls, scooter)
+      if (scooter && this.riderAvatarGroup) {
+        // 先移走头盔再回收占位骑手。异步加载期间的装备切换也要保留。
+        if (this.riderHelmetMesh) {
+          const helmet = this.riderHelmetMesh
+          driver.socket.add(helmet)
+          helmet.position.set(0, -0.003, 0.002)
+          helmet.scale.setScalar(0.88)
+          helmet.visible = this.riderHelmetOn
+        }
+        this.riderAvatarGroup.removeFromParent()
+        this.disposeLocalSubtree(this.riderAvatarGroup)
+        this.riderAvatarGroup = null
+      }
+      this.driver = driver
+      this.driverSeat.add(driver.root)
+    } catch (error) {
+      console.warn('驾驶角色挂点无效，保留原有场景', error)
+    }
+  }
+
   private async hydratePlayerAionY() {
-    let tpl = await this.assets.loadSceneTemplate(this.playerCarAssetId)
+    let [tpl, cockpitTpl] = await Promise.all([
+      this.assets.loadSceneTemplate(this.playerCarAssetId),
+      this.assets.loadSceneTemplate('gz-car-cockpit'),
+    ])
     if (!tpl && this.playerCarAssetId !== 'gz-car-aion-y') {
       tpl = await this.assets.loadSceneTemplate('gz-car-aion-y')
     }
-    if (this.disposed || !tpl) return
+    if (this.disposed) return
+
+    // 热替换第一人称精模驾驶舱（保留 SteeringWheel 随转向角平滑转动 + 仪表/车机双屏动态亮显）
+    if (cockpitTpl) {
+      const cockpitModel = cockpitTpl.scene.clone(true)
+      this.speedScreen = instrumentScreen(384, 144, true)
+      this.navScreen = instrumentScreen(384, 240, true)
+      const clusterTex = this.trackTex(this.speedScreen.texture)
+      const navTex = this.trackTex(this.navScreen.texture)
+      const clusterFace = findNodeByName(cockpitModel, 'ClusterFace')
+      if (clusterFace instanceof THREE.Mesh) {
+        clusterFace.material = this.trackDerivedMat(new THREE.MeshStandardMaterial({
+          map: clusterTex,
+          roughness: 0.22,
+          emissive: new THREE.Color(0xffffff),
+          emissiveMap: clusterTex,
+          emissiveIntensity: this.night ? 0.92 : 0.58,
+        }))
+      }
+      const navFace = findNodeByName(cockpitModel, 'NavScreenFace')
+      if (navFace instanceof THREE.Mesh) {
+        navFace.material = this.trackDerivedMat(new THREE.MeshStandardMaterial({
+          map: navTex,
+          roughness: 0.24,
+          emissive: new THREE.Color(0xffffff),
+          emissiveMap: navTex,
+          emissiveIntensity: this.night ? 0.88 : 0.52,
+        }))
+      }
+      const wheelNode = findNodeByName(cockpitModel, 'SteeringWheel')
+      while (this.cockpitGroup.children.length) {
+        const old = this.cockpitGroup.children[0]
+        this.cockpitGroup.remove(old)
+        this.disposeLocalSubtree(old)
+      }
+      this.cockpitGroup.add(cockpitModel)
+      void this.renderer.compileAsync(cockpitModel, this.camera, this.scene)
+      if (wheelNode) {
+        this.steeringWheel = wheelNode
+        // 方向盘底座是驾驶舱根下的独立节点，车外透过玻璃也需要它。
+        const mount = findNodeByName(cockpitModel, 'SteeringMount')
+        if (mount && wheelNode.parent === mount) {
+          this.driverSeat.add(mount)
+        }
+        void this.mountDriver(wheelNode)
+      }
+    }
+
+    if (!tpl) return
 
     const carModel = tpl.scene.clone(true)
+    // 不同车顶高度仅影响车外看到的坐姿，内景共用同一副方向盘和主驾眼点。
+    this.driverExteriorOffset = Math.min(0, tpl.dimensions[1] - 1.63)
     const plateTex = this.trackTex(makeSignTexture('#4de08a', '#0c241b', '粤A·D8688', '', 320, 96, '#0c241b', 42))
     plateTex.flipY = false
     const plateMat = this.trackDerivedMat(new THREE.MeshStandardMaterial({
@@ -3080,7 +4133,18 @@ export class GuangzhouScene3D {
       obj.castShadow = !this.night
       obj.receiveShadow = true
       const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material
-      if (mat instanceof THREE.MeshStandardMaterial && mat.name === 'Tail bar LED') {
+      if (!(mat instanceof THREE.MeshStandardMaterial)) return
+      if (mat.name === 'Tinted car glass' || mat.name === 'TintedCarGlass') {
+        const glass = this.trackDerivedMat(mat.clone())
+        glass.transparent = true
+        glass.opacity = 0.62
+        glass.depthWrite = false
+        // 三款自有车的窗壳绕序和新版平台车相反，单面绘制避免前后窗叠色。
+        glass.side = mat.name === 'Tinted car glass' ? THREE.FrontSide : THREE.BackSide
+        obj.material = glass
+        obj.castShadow = false
+      }
+      if (mat.name === 'Tail bar LED' || mat.name === 'TaillightLED') {
         if (!sharedBrakeMat) {
           sharedBrakeMat = this.trackDerivedMat(mat.clone())
         }
@@ -3250,10 +4314,14 @@ export class GuangzhouScene3D {
   }
 
   private async hydratePlayerScooter() {
-    const [tpl, helmetTpl] = await Promise.all([
-      this.assets.loadSceneTemplate('gz-scooter-02'),
+    const targetScooterId = this.playerCarAssetId.startsWith('gz-scooter-') ? this.playerCarAssetId : 'gz-scooter-02'
+    let [tpl, helmetTpl] = await Promise.all([
+      this.assets.loadSceneTemplate(targetScooterId),
       this.assets.loadSceneTemplate('gz-helmet-rider'),
     ])
+    if (!tpl && targetScooterId !== 'gz-scooter-02') {
+      tpl = await this.assets.loadSceneTemplate('gz-scooter-02')
+    }
     if (this.disposed) return
 
     if (helmetTpl && this.riderHelmetMesh) {
@@ -3263,7 +4331,8 @@ export class GuangzhouScene3D {
       helmetModel.position.set(0, -0.152, 0.008)
       helmetModel.traverse(obj => {
         if (obj instanceof THREE.Mesh) {
-          obj.castShadow = !this.night
+          // 27cm 头盔高面数（16k 面），关闭单独阴影投射以节省 12 次 Shadow Pass Draw Call（骑手躯干与车体保留阴影）
+          obj.castShadow = false
           obj.receiveShadow = true
         }
       })
@@ -3298,7 +4367,24 @@ export class GuangzhouScene3D {
     const rearWheel = findNodeByName(scooterModel, 'RearWheel')
     const standNode = findNodeByName(scooterModel, 'Stand')
 
-    if (steerNode) this.frontWheels = [steerNode]
+    if (steerNode) {
+      this.frontWheels = [steerNode]
+      // 三款仪表面已合批到车把网格，按对应 Blender 脚本的 LCD 中心、尺寸和倾角贴屏。
+      const lcd = {
+        'gz-scooter-02': [0.127, 0.072, 1.039, 0.426, 0.66],
+        'gz-scooter-03': [0.180, 0.090, 1.055, 0.430, 0.62],
+        'gz-scooter-04': [0.144, 0.076, 1.052, 0.426, 0.62],
+      }[tpl.id]
+      if (lcd) {
+        const [width, height, y, z, tilt] = lcd
+        this.speedScreen = instrumentScreen(192, 96, false)
+        const material = new THREE.MeshBasicMaterial({ map: this.trackTex(this.speedScreen.texture), toneMapped: false })
+        this.scooterDisplay = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material)
+        this.scooterDisplay.rotation.set(tilt, Math.PI, 0)
+        this.scooterDisplay.position.set(0, y + 0.008, z - 0.011).sub(steerNode.position)
+        steerNode.add(this.scooterDisplay)
+      }
+    }
     const nextWheels: THREE.Object3D[] = []
     if (frontWheel) nextWheels.push(frontWheel)
     if (rearWheel) nextWheels.push(rearWheel)
@@ -3306,6 +4392,7 @@ export class GuangzhouScene3D {
     this.scooterStandNode = standNode
 
     this.exteriorGroup.add(scooterModel)
+    void this.mountDriver(scooterModel)
     if (this.playerPlaceholderGroup) {
       this.exteriorGroup.remove(this.playerPlaceholderGroup)
       this.disposeLocalSubtree(this.playerPlaceholderGroup)
@@ -3336,15 +4423,17 @@ export class GuangzhouScene3D {
     return Math.abs(h)
   }
 
-  /** 按实体类型与确定性哈希挑选广州街头多品牌车模（覆盖巡游蓝白出租车/比亚迪/特斯拉/BBA/豪华SUV/微面与通用款） */
+  /** 按实体类型与确定性哈希挑选广州街头多品牌车模（覆盖广州纯电公交车/巡游出租车/比亚迪/特斯拉/BBA/豪华SUV/微面与通用款） */
   private resolveNpcCarTemplate(entity: DynamicEntity): LoadedSceneTemplate | undefined {
-    const candidates: readonly string[] = entity.visual === 'truck'
-      ? ['gz-npc-car-van', 'gz-npc-truck']
-      : entity.visual === 'suv'
-        ? ['gz-npc-car-suv-luxury', 'gz-npc-suv']
-        : entity.visual === 'coupe'
-          ? ['gz-npc-car-tesla', 'gz-npc-car-bba', 'gz-npc-sedan']
-          : ['gz-npc-car-byd', 'gz-npc-car-gztaxi', 'gz-npc-car-tesla', 'gz-npc-car-bba', 'gz-npc-sedan']
+    const candidates: readonly string[] = entity.visual === 'bus'
+      ? ['gz-npc-bus-gz', 'gz-npc-truck']
+      : entity.visual === 'truck'
+        ? ['gz-npc-car-van', 'gz-npc-truck']
+        : entity.visual === 'suv'
+          ? ['gz-npc-car-suv-luxury', 'gz-npc-suv']
+          : entity.visual === 'coupe'
+            ? ['gz-npc-car-tesla', 'gz-npc-car-bba', 'gz-npc-sedan']
+            : ['gz-npc-car-byd', 'gz-npc-car-gztaxi', 'gz-npc-car-tesla', 'gz-npc-car-bba', 'gz-npc-sedan']
     const available = candidates
       .map(id => this.npcBrandTemplates.get(id))
       .filter((t): t is LoadedSceneTemplate => !!t)
@@ -3420,13 +4509,68 @@ export class GuangzhouScene3D {
     }
   }
 
+  /** 用零原点水马（gz-prop-water-barrier）与 4 只锥桶（gz-prop-traffic-cone）拼装真实尺寸施工路障 */
+  private buildRoadworkGlb(entity: DynamicEntity): THREE.Group | null {
+    if (!this.roadworkBarrierTemplate && !this.roadworkConeTemplate) return null
+    const grp = new THREE.Group()
+    if (this.roadworkBarrierTemplate) {
+      for (const bx of [-0.78, 0.78]) {
+        const barrier = this.buildClonedPropGlb(this.roadworkBarrierTemplate)
+        barrier.position.set(bx, 0, 0)
+        grp.add(barrier)
+      }
+    }
+    if (this.roadworkConeTemplate) {
+      for (const cx of [-entity.halfWidth * 0.72, entity.halfWidth * 0.72]) {
+        for (const cz of [-1.2, 1.2]) {
+          const cone = this.buildClonedPropGlb(this.roadworkConeTemplate)
+          cone.position.set(cx, 0, cz)
+          grp.add(cone)
+        }
+      }
+    }
+    return grp
+  }
+
+  private buildEbikeGlb(entity: DynamicEntity, tpl: LoadedSceneTemplate): {
+    model: THREE.Group
+    wheelFront?: THREE.Object3D
+    wheelRear?: THREE.Object3D
+  } {
+    const model = tpl.scene.clone(true)
+    let topMat: THREE.MeshStandardMaterial | null = null
+    model.traverse(obj => {
+      if (!(obj instanceof THREE.Mesh)) return
+      obj.castShadow = !this.night
+      obj.receiveShadow = true
+      const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material
+      if (mat instanceof THREE.MeshStandardMaterial && mat.name === 'TopCloth') {
+        if (!topMat) {
+          topMat = this.trackDerivedMat(mat.clone())
+          topMat.color.setHex(entity.color)
+        }
+        obj.material = topMat
+      }
+    })
+    return {
+      model,
+      wheelFront: findNodeByName(model, 'Wheel.F') ?? undefined,
+      wheelRear: findNodeByName(model, 'Wheel.R') ?? undefined,
+    }
+  }
+
   private async hydrateNpcCars() {
-    const [ebikeTpl, roadworkTpl, ped1, ped2, ped3] = await Promise.all([
+    const [ebikeTpl, riderTpl, barrierTpl, coneTpl, ped1, ped2, ped3, ped4, ped5, ped6] = await Promise.all([
       this.assets.loadSceneTemplate('gz-npc-ebike-rider'),
-      this.assets.loadSceneTemplate('gz-street-props'),
+      this.assets.loadSceneTemplate('gz-npc-rider-delivery'),
+      this.assets.loadSceneTemplate('gz-prop-water-barrier'),
+      this.assets.loadSceneTemplate('gz-prop-traffic-cone'),
       this.assets.loadSceneTemplate('gz-npc-ped-01'),
       this.assets.loadSceneTemplate('gz-npc-ped-02'),
       this.assets.loadSceneTemplate('gz-npc-ped-03'),
+      this.assets.loadSceneTemplate('gz-npc-ped-04'),
+      this.assets.loadSceneTemplate('gz-npc-ped-05'),
+      this.assets.loadSceneTemplate('gz-npc-ped-06'),
       ...NPC_BRAND_POOL_IDS.map(async id => {
         const tpl = await this.assets.loadSceneTemplate(id)
         if (this.disposed || !tpl) return
@@ -3438,14 +4582,20 @@ export class GuangzhouScene3D {
     ])
     if (this.disposed) return
     if (ebikeTpl) this.ebikeTemplate = ebikeTpl
-    if (roadworkTpl) this.roadworkTemplate = roadworkTpl
-    this.npcPedTemplates = [ped1, ped2, ped3].filter((t): t is LoadedSceneTemplate => !!t)
+    if (riderTpl) this.riderDeliveryTemplate = riderTpl
+    if (barrierTpl) this.roadworkBarrierTemplate = barrierTpl
+    if (coneTpl) this.roadworkConeTemplate = coneTpl
+    if (ped5) this.npcRainPedTemplate = ped5
+    this.npcPedTemplates = [ped1, ped2, ped3, ped4, ped6].filter((t): t is LoadedSceneTemplate => !!t)
 
     for (const entry of this.dynamicMeshes) {
       if (entry.hydrated || !entry.bodyHolder) continue
       if (entry.entity.visual === 'pedestrian') {
         if (this.npcPedTemplates.length === 0) continue
-        const pedTpl = this.npcPedTemplates[this.hashEntityId(entry.entity.id) % this.npcPedTemplates.length]
+        const hash = this.hashEntityId(entry.entity.id)
+        const pedTpl = (this.weather === 'rain' && this.npcRainPedTemplate && hash % 2 === 0)
+          ? this.npcRainPedTemplate
+          : this.npcPedTemplates[hash % this.npcPedTemplates.length]
         const built = this.buildPedestrianGlb(entry.entity, pedTpl)
         while (entry.bodyHolder.children.length) {
           const old = entry.bodyHolder.children[0]
@@ -3460,11 +4610,26 @@ export class GuangzhouScene3D {
         entry.hydrated = true
         continue
       }
+      if (entry.entity.visual === 'ebike') {
+        const useTpl = (entry.entity.label === '外卖骑手' && this.riderDeliveryTemplate)
+          ? this.riderDeliveryTemplate
+          : this.ebikeTemplate
+        if (!useTpl) continue
+        const built = this.buildEbikeGlb(entry.entity, useTpl)
+        while (entry.bodyHolder.children.length) {
+          const old = entry.bodyHolder.children[0]
+          entry.bodyHolder.remove(old)
+          this.disposeLocalSubtree(old)
+        }
+        entry.bodyHolder.add(built.model)
+        entry.wheelFront = built.wheelFront
+        entry.wheelRear = built.wheelRear
+        entry.hydrated = true
+        continue
+      }
       let replacement: THREE.Group | null = null
-      if (entry.entity.visual === 'ebike' && this.ebikeTemplate) {
-        replacement = this.buildClonedPropGlb(this.ebikeTemplate)
-      } else if (entry.entity.visual === 'roadwork' && this.roadworkTemplate) {
-        replacement = this.buildClonedPropGlb(this.roadworkTemplate)
+      if (entry.entity.visual === 'roadwork') {
+        replacement = this.buildRoadworkGlb(entry.entity)
       } else {
         const carTpl = this.resolveNpcCarTemplate(entry.entity)
         if (carTpl) replacement = this.buildNpcCarGlb(entry.entity, carTpl)
@@ -3481,26 +4646,21 @@ export class GuangzhouScene3D {
   }
 
   syncDynamicEntities(entities: readonly DynamicEntity[]) {
-    while (this.dynamicGroup.children.length) {
-      const child = this.dynamicGroup.children[0]
-      this.dynamicGroup.remove(child)
-      this.disposeLocalSubtree(child)
-    }
-    this.dynamicMeshes = []
-    for (const entity of entities) {
+    // 路况事件只增删少量实体。按对象身份复用其余车流，重新生成的同名实体仍会换成新模型。
+    const remaining = new Map(this.dynamicMeshes.map(entry => [entry.entity, entry]))
+    this.dynamicMeshes = entities.map(entity => {
+      const entry = remaining.get(entity)
+      if (entry) {
+        remaining.delete(entity)
+        return entry
+      }
       const built = this.buildDynamicMesh(entity)
       this.dynamicGroup.add(built.group)
-      this.dynamicMeshes.push({
-        group: built.group,
-        bodyHolder: built.bodyHolder,
-        entity,
-        hazardMats: built.hazardMats,
-        leftLeg: built.leftLeg,
-        rightLeg: built.rightLeg,
-        leftArm: built.leftArm,
-        rightArm: built.rightArm,
-        hydrated: built.hydrated,
-      })
+      return { entity, ...built }
+    })
+    for (const entry of remaining.values()) {
+      this.dynamicGroup.remove(entry.group)
+      this.disposeLocalSubtree(entry.group)
     }
   }
 
@@ -3512,6 +4672,8 @@ export class GuangzhouScene3D {
     rightLeg?: THREE.Object3D
     leftArm?: THREE.Object3D
     rightArm?: THREE.Object3D
+    wheelFront?: THREE.Object3D
+    wheelRear?: THREE.Object3D
     hydrated?: boolean
   } {
     const g = new THREE.Group()
@@ -3521,7 +4683,10 @@ export class GuangzhouScene3D {
       const bodyHolder = new THREE.Group()
       g.add(bodyHolder)
       if (this.npcPedTemplates.length > 0) {
-        const pedTpl = this.npcPedTemplates[this.hashEntityId(entity.id) % this.npcPedTemplates.length]
+        const hash = this.hashEntityId(entity.id)
+        const pedTpl = (this.weather === 'rain' && this.npcRainPedTemplate && hash % 2 === 0)
+          ? this.npcRainPedTemplate
+          : this.npcPedTemplates[hash % this.npcPedTemplates.length]
         const built = this.buildPedestrianGlb(entity, pedTpl)
         bodyHolder.add(built.model)
         return {
@@ -3554,11 +4719,19 @@ export class GuangzhouScene3D {
 
     if (entity.visual === 'puddle') {
       const water = new THREE.Mesh(
-        new THREE.CylinderGeometry(entity.halfWidth, entity.halfWidth * 1.06, 0.06, 18),
-        new THREE.MeshStandardMaterial({ color: 0x457c8f, roughness: 0.1, metalness: 0.55, transparent: true, opacity: 0.72 }),
+        new THREE.PlaneGeometry(entity.halfWidth * 2.25, entity.halfLength * 2.25),
+        new THREE.MeshStandardMaterial({
+          map: this.puddleTex,
+          color: 0x5c96ab,
+          roughness: 0.08,
+          metalness: 0.62,
+          transparent: true,
+          opacity: 0.86,
+          depthWrite: false,
+        }),
       )
-      water.scale.z = entity.halfLength / entity.halfWidth
-      water.position.y = 0.04
+      water.rotation.x = -Math.PI / 2
+      water.position.y = 0.045
       g.add(water)
       return { group: g, hazardMats }
     }
@@ -3566,8 +4739,9 @@ export class GuangzhouScene3D {
     if (entity.visual === 'roadwork') {
       const bodyHolder = new THREE.Group()
       g.add(bodyHolder)
-      if (this.roadworkTemplate) {
-        bodyHolder.add(this.buildClonedPropGlb(this.roadworkTemplate))
+      const builtRoadwork = this.buildRoadworkGlb(entity)
+      if (builtRoadwork) {
+        bodyHolder.add(builtRoadwork)
         return { group: g, bodyHolder, hazardMats, hydrated: true }
       }
       const bar = new THREE.Mesh(new THREE.BoxGeometry(entity.halfWidth * 1.88, 0.96, 0.72), new THREE.MeshLambertMaterial({ color: 0xebad28 }))
@@ -3590,9 +4764,20 @@ export class GuangzhouScene3D {
     if (entity.visual === 'ebike') {
       const bodyHolder = new THREE.Group()
       g.add(bodyHolder)
-      if (this.ebikeTemplate) {
-        bodyHolder.add(this.buildClonedPropGlb(this.ebikeTemplate))
-        return { group: g, bodyHolder, hazardMats, hydrated: true }
+      const useTpl = (entity.label === '外卖骑手' && this.riderDeliveryTemplate)
+        ? this.riderDeliveryTemplate
+        : this.ebikeTemplate
+      if (useTpl) {
+        const built = this.buildEbikeGlb(entity, useTpl)
+        bodyHolder.add(built.model)
+        return {
+          group: g,
+          bodyHolder,
+          hazardMats,
+          wheelFront: built.wheelFront,
+          wheelRear: built.wheelRear,
+          hydrated: true,
+        }
       }
       const bike = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 1.9), new THREE.MeshStandardMaterial({ color: entity.color, roughness: 0.42 }))
       bike.position.y = 0.44
@@ -3631,7 +4816,14 @@ export class GuangzhouScene3D {
     const tireGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.26, 10)
     tireGeo.rotateZ(Math.PI / 2)
 
-    if (entity.visual === 'truck') {
+    if (entity.visual === 'bus') {
+      const busBody = new THREE.Mesh(
+        new THREE.BoxGeometry(entity.halfWidth * 1.9, 2.55, entity.halfLength * 1.96),
+        new THREE.MeshStandardMaterial({ color: 0x7fd2bc, roughness: 0.4 }),
+      )
+      busBody.position.set(0, 1.56, 0)
+      bodyHolder.add(busBody)
+    } else if (entity.visual === 'truck') {
       const cargo = new THREE.Mesh(new THREE.BoxGeometry(entity.halfWidth * 1.92, 1.82, entity.halfLength * 1.32), new THREE.MeshStandardMaterial({ color: 0xe5e0d4, roughness: 0.65 }))
       cargo.position.set(0, 1.34, -0.82)
       const cab = new THREE.Mesh(new THREE.BoxGeometry(entity.halfWidth * 1.82, 1.48, entity.halfLength * 0.56), bodyMat)
@@ -3680,21 +4872,52 @@ export class GuangzhouScene3D {
 
   resize(width: number, height: number) {
     if (!width || !height) return
-    this.renderer.setSize(width, height, false)
+    this.viewportWidth = width
+    this.viewportHeight = height
+    // 仅限制大屏 3D 缓冲，HUD 和乘客标记继续使用原始 CSS 尺寸。
+    const budget = this.reducedLoad ? 1600 * 900 : TAXI_RENDER_PIXELS
+    const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(budget / (width * height)))
+    this.renderer.setDrawingBufferSize(width, height, ratio)
     this.camera.aspect = width / height
     this.camera.updateProjectionMatrix()
   }
 
+  private updateRenderBudget(dt: number) {
+    // 按连续两秒的平均值判定，忽略暂停。升档需要更久，避免临界帧率时反复重建绘图缓冲。
+    if (dt <= 0 || dt > 0.1) return
+    this.frameWindow += dt
+    this.frameCount++
+    if (this.frameWindow < 2) return
+    const fps = this.frameCount / this.frameWindow
+    this.frameWindow = this.frameCount = 0
+    this.smoothWindows = fps > 54 ? this.smoothWindows + 1 : 0
+    if (this.reducedLoad ? this.smoothWindows < 4 : fps >= 34) return
+    this.reducedLoad = !this.reducedLoad
+    this.smoothWindows = 0
+    this.lastChunkKey = ''
+    this.lastLodX = Infinity
+    this.resize(this.viewportWidth, this.viewportHeight)
+  }
+
   render(engine: DriveEngine3D, mode: CameraMode, braking: boolean, showHitbox: boolean, dt: number) {
     const s = engine.state
+    this.updateRenderBudget(dt)
     this.updateActiveChunks(s.x, s.z)
+    this.updateTaxiBuildings(s.x, s.z)
 
     // 阴影锥跟随玩家按 4m 网格量化移动，避免行驶时建筑与车身阴影边缘高频抖动。
     if (this.sunLight.castShadow) {
       const qx = Math.round(s.x / 4) * 4
       const qz = Math.round(s.z / 4) * 4
-      this.sunLight.target.position.set(qx, 0, qz)
-      this.sunLight.position.set(qx + this.sunOffset.x, this.sunOffset.y, qz + this.sunOffset.z)
+      // 阴影贴图与光源一起刷新，避免贴图重用期间光源先移动而导致整片阴影错位。
+      this.shadowAge += dt
+      const shadowInterval = this.reducedLoad ? 1 / 10 : 1 / 30
+      if (this.shadowAge >= shadowInterval || this.lastMode !== mode || this.sunLight.target.position.x !== qx || this.sunLight.target.position.z !== qz) {
+        this.sunLight.target.position.set(qx, 0, qz)
+        this.sunLight.position.set(qx + this.sunOffset.x, this.sunOffset.y, qz + this.sunOffset.z)
+        this.sunLight.shadow.needsUpdate = true
+        this.shadowAge = 0
+      }
     }
 
     this.playerGroup.position.set(s.x, s.y, s.z)
@@ -3723,7 +4946,23 @@ export class GuangzhouScene3D {
     }
     for (const fw of this.frontWheels) fw.rotation.y = s.steerAngle
     for (const w of this.allWheels) w.rotation.x = s.wheelSpin
-    this.steeringWheel.rotation.z = -s.steerAngle * 2.6
+    const first = mode === 'first'
+    this.driverSeat.visible = mode !== 'top'
+    this.driverSeat.position.y = first ? 0 : this.driverExteriorOffset
+    if (this.scooterDisplay) this.scooterDisplay.visible = first
+    this.screenAge += dt
+    if (first && this.speedScreen && (this.lastMode !== mode || this.screenAge >= 0.1)) {
+      this.screenAge = 0
+      if (this.navScreen) {
+        this.speedScreen.draw(`${engine.speedKmh} km/h`, `${engine.gear}   ·   电量 ${Math.round(s.batteryPct)}%`)
+        this.navScreen.draw(engine.hasActiveTarget ? engine.order.destinationName : engine.districtName, engine.roadName)
+      } else {
+        this.speedScreen.draw(String(engine.speedKmh), 'km/h')
+      }
+    }
+    // 单次握持不换手，限制视觉转角，避免双臂交叉。前轮转向仍按物理值更新。
+    this.steeringWheel.rotation.z = -s.steerAngle * 1.45
+    if (this.driverSeat.visible) this.driver?.update(first, s.steerAngle)
 
     const hazardOn = Math.floor(s.elapsed * 2.4) % 2 === 0
     const scammerUpgraded = this.taxiVisuals.hasScammerGlb()
@@ -3733,8 +4972,9 @@ export class GuangzhouScene3D {
         item.group.visible = false
         continue
       }
-      // 距离玩家 > 650m 的动态实体跳过渲染细节
-      const visible = Math.hypot(e.x - s.x, e.z - s.z) <= 680
+      // 限制远处普通行人的材质提交，事件角色与车流保留原视距。碰撞和行人模拟独立运行。
+      const range = e.scripted ? 680 : e.visual === 'pedestrian' ? (this.reducedLoad ? 125 : 220) : (this.reducedLoad ? 260 : 680)
+      const visible = (e.x - s.x) ** 2 + (e.z - s.z) ** 2 <= range ** 2
       item.group.visible = visible
       if (!visible) continue
       item.group.position.set(e.x, e.y, e.z)
@@ -3748,6 +4988,18 @@ export class GuangzhouScene3D {
           item.leftArm.rotation.x = -swing * 0.65
           item.rightArm.rotation.x = swing * 0.65
         }
+      }
+      if (item.wheelFront && item.wheelRear && e.speed > 0.1) {
+        const spin = e.speed * dt * 3.8
+        item.wheelFront.rotation.x += spin
+        item.wheelRear.rotation.x += spin
+      }
+    }
+    // 路口执勤交警有节奏轻挥荧光指挥棒
+    if (this.policeArmNodes.length) {
+      const wave = -0.65 + Math.sin(s.elapsed * 2.4) * 0.42
+      for (const arm of this.policeArmNodes) {
+        arm.rotation.x = wave
       }
     }
 
@@ -3857,18 +5109,29 @@ export class GuangzhouScene3D {
 
   private updateCamera(engine: DriveEngine3D, mode: CameraMode, dt: number) {
     const s = engine.state
-    const { fx, fz, rx, rz } = obbAxes(s.yaw)
-    const desiredPos = new THREE.Vector3()
-    const desiredLook = new THREE.Vector3()
+    const { fx, fz } = obbAxes(s.yaw)
+    const desiredPos = this.desiredPos
+    const desiredLook = this.desiredLook
 
+    if (mode !== this.lastMode) {
+      // 离开车内时不能让追尾相机穿过已经显示的头部与后窗。
+      if (this.lastMode === 'first') this.camReady = false
+      this.camera.fov = mode === 'first' ? (this.vehicleKind === 'scooter' ? 78 : 68) : 60
+      this.camera.updateProjectionMatrix()
+      this.lastMode = mode
+    }
     if (mode === 'first') {
       if (this.vehicleKind === 'scooter') {
-        desiredPos.set(s.x + fx * 0.04, s.y + 1.54, s.z + fz * 0.04)
-        desiredLook.set(s.x + fx * 30, s.y + 1.36 + Math.sin(s.pitch) * 20, s.z + fz * 30)
+        desiredPos.set(0, 1.465, -0.095)
+        desiredLook.set(0, -2.65, 30)
       } else {
-        desiredPos.set(s.x + rx * 0.38 + fx * 0.14, s.y + 1.42, s.z + rz * 0.38 + fz * 0.14)
-        desiredLook.set(s.x + rx * 0.28 + fx * 36, s.y + 1.32 + Math.sin(s.pitch) * 24, s.z + rz * 0.28 + fz * 36)
+        // 驾驶舱 v004 的仪表上沿比方向盘低，视线从方向盘上半圈内穿过。
+        desiredPos.set(0.38, 1.31, -0.04)
+        desiredLook.set(0.28, -0.75, 36)
       }
+      // 用同一个车体姿态变换眼点与注视点，坡道上握把、仪表和手不会相互漂移。
+      desiredPos.applyQuaternion(this.playerGroup.quaternion).add(this.playerGroup.position)
+      desiredLook.applyQuaternion(this.playerGroup.quaternion).add(this.playerGroup.position)
       this.camera.position.copy(desiredPos)
       this.camera.lookAt(desiredLook)
       this.camPos.copy(desiredPos)
@@ -3933,8 +5196,10 @@ export class GuangzhouScene3D {
     this.derivedMaterials.forEach(m => m.dispose())
     this.placeholderGeos = []
     this.placeholderMats = []
-    this.derivedMaterials = []
-    this.buildingPlaceholders.clear()
+    this.derivedMaterials.clear()
+    this.taxiBuildings.length = 0
+    this.fenceBatches.length = 0
+    this.waitingPedestrians.length = 0
     this.treePlaceholders.clear()
     this.lampPlaceholders = []
     this.shopPoiHosts = []
@@ -3942,12 +5207,22 @@ export class GuangzhouScene3D {
     this.cantonTowerGroup = null
     this.liedeTowerGroup = null
     this.haizhuTrussGroup = null
+    this.westTowerPlaceholder = null
+    this.eastTowerPlaceholders = []
+    this.overheadGantryHosts = []
+    this.alleyGateHosts = []
+    this.policeArmNodes = []
+    this.roadBumpTex = null
+    this.puddleTex = null
     this.villageGatewayHosts = []
     this.npcCarTemplates.clear()
     this.npcBrandTemplates.clear()
     this.npcPedTemplates = []
+    this.npcRainPedTemplate = null
     this.ebikeTemplate = null
-    this.roadworkTemplate = null
+    this.riderDeliveryTemplate = null
+    this.roadworkBarrierTemplate = null
+    this.roadworkConeTemplate = null
     this.roadSurfaceMats = []
     this.riverTex = null
     this.rainLines = null
@@ -3955,6 +5230,12 @@ export class GuangzhouScene3D {
     this.playerBrakeStdMat = null
     this.playerPlaceholderGroup = null
     this.scooterStandNode = null
+    this.driver?.dispose()
+    this.driver = null
+    this.speedScreen = null
+    this.navScreen = null
+    this.scooterDisplay = null
+    this.sunLight.shadow.dispose()
     this.riderAvatarGroup = null
     this.riderHelmetMesh = null
 

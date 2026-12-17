@@ -76,6 +76,7 @@ export const BODY_DIMENSIONS = {
   sedan: { halfLength: 2.3, halfWidth: 0.96, height: 1.5 },
   suv: { halfLength: 2.45, halfWidth: 1.04, height: 1.76 },
   truck: { halfLength: 3.1, halfWidth: 1.15, height: 2.38 },
+  bus: { halfLength: 4.82, halfWidth: 1.48, height: 3.04 },
   ebike: { halfLength: 1.05, halfWidth: 0.45, height: 1.45 },
   pedestrian: { halfLength: 0.38, halfWidth: 0.38, height: 1.72 },
   roadwork: { halfLength: 1.9, halfWidth: 2.2, height: 1.1 },

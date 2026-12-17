@@ -29,9 +29,10 @@ import {
   roadInfoAt,
   roadNameAt,
   roadPitchAt,
+  signalDetailAt,
   signalStateAt,
 } from './world'
-import type { GzOrder, LaneZone, RoadGrade, RoadRouteResult } from './world'
+import type { GzOrder, LaneZone, RoadGrade, RoadRouteResult, SignalColor } from './world'
 
 export interface DriveControls {
   gas: boolean
@@ -93,6 +94,19 @@ export interface NearbyCameraHint {
   distance: number
 }
 
+export interface UpcomingSignalHint {
+  intersectionId: string
+  intersectionName: string
+  /** 距离停止线的大致米数 */
+  distance: number
+  color: SignalColor
+  remainingSec: number
+  /** 该路口是否有交警执勤（方案 B 路口检查） */
+  enforcement: boolean
+  /** 红灯或近距黄灯，建议立即减速刹停 */
+  mustStop: boolean
+}
+
 export type PlayerVehicleKind = 'car' | 'scooter'
 export type WeatherMode = 'clear' | 'rain'
 
@@ -112,6 +126,8 @@ export class DriveEngine3D {
   nearbyStaticCount = 0
   /** 前方 125m 内的电子监控播报提示 */
   nearbyCamera: NearbyCameraHint | null = null
+  /** 前方 145m 内顺行十字路口的实时红绿灯与倒计时提示 */
+  upcomingSignal: UpcomingSignalHint | null = null
   /** 每次电子监控抓拍事件，由上层消费触发闪光灯 + 服务端扣分罚款 */
   lastCameraTrigger: CameraTriggerEvent | null = null
   /** 每次碰撞/违章发生后供上层触发对应网约车真实事故处理 */
@@ -603,10 +619,10 @@ export class DriveEngine3D {
     s.pitch = roadPitchAt(s.x, s.z, s.yaw)
     s.wheelSpin += s.speed * dt * (isScooter ? 4.2 : 2.6)
 
-    // 3. 3D SAT OBB 精确碰撞检测；汽车模式附加红绿灯电子监控与禁占非机动车道监测
+    // 3. 3D SAT OBB 精确碰撞检测；双载具均更新前方红绿灯倒计时提示，汽车模式附加闯红灯扣分、电子监控与禁占非机动车道监测
     this.resolveCollisions()
+    this.checkTrafficSignals(isScooter)
     if (!isScooter) {
-      this.checkTrafficSignals()
       this.checkTrafficCameras(dt)
       if (s.speed > 5.5 && this.laneZone === 'bike_lane' && this.roadHasBikeLane && s.elapsed >= this.bikeLaneViolationCooldown) {
         this.bikeLaneViolationCooldown = s.elapsed + 6.5
@@ -715,23 +731,48 @@ export class DriveEngine3D {
     this.warning = detectForwardWarning(pBox, this.forwardProbeOBB(), dynamicOBBs)
   }
 
-  /** 检测前方路口红灯预警与闯红灯违章行为 */
-  private checkTrafficSignals() {
+  /** 检测前方路口红绿灯实时倒计时提示（145m 内）、红灯预警与汽车闯红灯违章行为 */
+  private checkTrafficSignals(isScooter = false) {
     const s = this.state
     const { fx, fz } = obbAxes(s.yaw)
     const axis: 'x' | 'z' = Math.abs(fx) >= Math.abs(fz) ? 'x' : 'z'
+
+    let nearestSignal: UpcomingSignalHint | null = null
+    let nearestStopDist = Infinity
 
     for (const inter of INTERSECTIONS) {
       const dx = inter.x - s.x
       const dz = inter.z - s.z
       const dist = Math.hypot(dx, dz)
+      if (dist > 155) continue
+
+      const forward = dx * fx + dz * fz
+      const lateral = Math.abs(dx * fz - dz * fx)
+      const detail = signalDetailAt(inter, s.elapsed, axis)
+
+      // 记录前方 145m 内顺行方向最近的信号灯路口（停止线约距中心 16m）
+      if (forward > 6 && forward <= 155 && lateral < 18) {
+        const stopDist = Math.max(0, Math.round(forward - 16))
+        if (stopDist < nearestStopDist) {
+          nearestStopDist = stopDist
+          nearestSignal = {
+            intersectionId: inter.id,
+            intersectionName: inter.name,
+            distance: stopDist,
+            color: detail.color,
+            remainingSec: detail.remainingSec,
+            enforcement: inter.enforcement,
+            mustStop: detail.color === 'red' || (detail.color === 'yellow' && stopDist <= 38),
+          }
+        }
+      }
+
       if (dist > 34) continue
-      const color = signalStateAt(inter, s.elapsed, axis)
+      const color = detail.color
       if (color !== 'red') continue
 
       // 前向红灯预警（靠近停止线 11~32m 内）
-      const forward = dx * fx + dz * fz
-      if (!this.warning && forward > 11 && forward < 32 && Math.abs(dx * fz - dz * fx) < 11) {
+      if (!this.warning && forward > 11 && forward < 32 && lateral < 11) {
         this.warning = {
           id: inter.id,
           category: 'red_light',
@@ -740,9 +781,9 @@ export class DriveEngine3D {
         }
       }
 
-      // 强闯红灯判定：进入路口中心 12m 内且真实车速 > 12 km/h (3.3 m/s)
+      // 强闯红灯判定（仅汽车模式计入电子眼扣分与事故流水）：进入路口中心 12m 内且真实车速 > 12 km/h (3.3 m/s)
       const cd = this.redLightCooldown.get(inter.id) ?? 0
-      if (dist < 12 && s.speed > 3.3 && s.elapsed >= cd) {
+      if (!isScooter && dist < 12 && s.speed > 3.3 && s.elapsed >= cd) {
         this.redLightCooldown.set(inter.id, s.elapsed + 7)
         s.impactFlashUntil = s.elapsed + 0.5
         const kmh = this.speedKmh
@@ -774,6 +815,7 @@ export class DriveEngine3D {
         }
       }
     }
+    this.upcomingSignal = nearestSignal
   }
 
   /**

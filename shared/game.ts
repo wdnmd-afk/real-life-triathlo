@@ -4,6 +4,11 @@ import type { DriverLicenseState, TaxiShiftState } from './taxi'
 
 export const week = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 export const slots = ['早班', '午班', '晚班']
+/**
+ * 临时测试期总开关：解除职业禁入、驾照扣满 12 分停运、外卖扣车/重伤停工与每日两班上限等硬拦截，
+ * 方便自由进入各职业测试玩法与 3D 场景；后续重新启用限制时置为 false 即可一键恢复全套规则。
+ */
+export const TEMP_DISABLE_PLAY_RESTRICTIONS = true
 export const rent = 700
 export const living = 35
 export const jobs = {

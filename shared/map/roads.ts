@@ -127,16 +127,26 @@ export const GZ_INTERSECTIONS: readonly GzIntersection[] = [
 ]
 
 /** 路口红绿灯实时相位（周期 30s：东西绿 12s -> 东西黄 3s -> 南北绿 12s -> 南北黄 3s） */
-export function signalStateAt(inter: GzIntersection, elapsed: number, axis: 'x' | 'z'): SignalColor {
+export interface SignalDetail {
+  color: SignalColor
+  /** 当前灯色剩余秒数（向上取整，供游戏内红绿灯提示窗口倒计时显示） */
+  remainingSec: number
+}
+
+export function signalDetailAt(inter: GzIntersection, elapsed: number, axis: 'x' | 'z'): SignalDetail {
   const t = ((elapsed + inter.phaseOffset) % 30 + 30) % 30
   if (axis === 'x') {
-    if (t < 12) return 'green'
-    if (t < 15) return 'yellow'
-    return 'red'
+    if (t < 12) return { color: 'green', remainingSec: Math.max(1, Math.ceil(12 - t)) }
+    if (t < 15) return { color: 'yellow', remainingSec: Math.max(1, Math.ceil(15 - t)) }
+    return { color: 'red', remainingSec: Math.max(1, Math.ceil(30 - t)) }
   }
-  if (t >= 15 && t < 27) return 'green'
-  if (t >= 27) return 'yellow'
-  return 'red'
+  if (t >= 15 && t < 27) return { color: 'green', remainingSec: Math.max(1, Math.ceil(27 - t)) }
+  if (t >= 27) return { color: 'yellow', remainingSec: Math.max(1, Math.ceil(30 - t)) }
+  return { color: 'red', remainingSec: Math.max(1, Math.ceil(15 - t)) }
+}
+
+export function signalStateAt(inter: GzIntersection, elapsed: number, axis: 'x' | 'z'): SignalColor {
+  return signalDetailAt(inter, elapsed, axis).color
 }
 
 export function roadInfoAt(x: number, z: number): GzRoad | null {

@@ -205,6 +205,13 @@ export function shopItemById(id: string): ShopItem | undefined {
   return SHOP_CATALOG.find(item => item.id === id)
 }
 
+/** 首页车库电动车装备 ID -> manifest.json 3D 模型资产 ID 映射 */
+export function scooterAssetIdByShopId(shopId?: string): string {
+  if (shopId === 'scooter.long') return 'gz-scooter-03'
+  if (shopId === 'scooter.steady') return 'gz-scooter-04'
+  return 'gz-scooter-02'
+}
+
 export function defaultPlayerAssets(): PlayerAssets {
   return {
     ownedIds: ['scooter.basic', 'car.aion_y', 'house.shipai_201'],

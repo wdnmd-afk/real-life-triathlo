@@ -18,6 +18,7 @@ import type {
   PoliceTicketRecord,
   RiderDailyState,
 } from '../shared/delivery'
+import { TEMP_DISABLE_PLAY_RESTRICTIONS } from '../shared/game'
 import type { Entry, Game } from '../shared/game'
 import { findRoadRoute, GZ_INTERSECTIONS, GZ_POIS, poiById } from '../shared/gzMap'
 
@@ -356,13 +357,13 @@ export function advanceDelivery(g: Game, action: DeliveryAction, opId: string): 
         markOp()
         return { ok: true, game: g }
       }
-      if (daily.impoundedToday) {
+      if (!TEMP_DISABLE_PLAY_RESTRICTIONS && daily.impoundedToday) {
         return { ok: false, game: g, error: '今日电动车已被交警暂扣，当天不可再跑外卖。' }
       }
-      if (daily.suspendedToday) {
+      if (!TEMP_DISABLE_PLAY_RESTRICTIONS && daily.suspendedToday) {
         return { ok: false, game: g, error: '重伤停工中，今日不可继续跑外卖。' }
       }
-      if (g.shifts >= 2) {
+      if (!TEMP_DISABLE_PLAY_RESTRICTIONS && g.shifts >= 2) {
         return { ok: false, game: g, error: '今天两班已满，收工回家休息吧。' }
       }
       shift.online = true
@@ -470,10 +471,10 @@ export function advanceDelivery(g: Game, action: DeliveryAction, opId: string): 
     }
 
     case 'accept_hall': {
-      if (daily.impoundedToday || daily.suspendedToday) {
+      if (!TEMP_DISABLE_PLAY_RESTRICTIONS && (daily.impoundedToday || daily.suspendedToday)) {
         return { ok: false, game: g, error: '当前处于扣车或停工状态，无法接新单。' }
       }
-      if (shift.clockMin >= shift.shiftEndMin) {
+      if (!TEMP_DISABLE_PLAY_RESTRICTIONS && shift.clockMin >= shift.shiftEndMin) {
         return { ok: false, game: g, error: '已过本班接单时间，请完成在手订单后收工。' }
       }
       const uniqueIds = [...new Set(action.orderIds)]
@@ -496,7 +497,7 @@ export function advanceDelivery(g: Game, action: DeliveryAction, opId: string): 
       }
 
       if (!shift.online) {
-        if (g.shifts >= 2) return { ok: false, game: g, error: '今天两班已满，不能再接新单。' }
+        if (!TEMP_DISABLE_PLAY_RESTRICTIONS && g.shifts >= 2) return { ok: false, game: g, error: '今天两班已满，不能再接新单。' }
         shift.online = true
       }
 
@@ -765,12 +766,12 @@ export function advanceDelivery(g: Game, action: DeliveryAction, opId: string): 
       shift.shiftFinesAndAccidents -= fine
       shift.shiftNetIncome -= fine
 
-      if (impounded) {
+      if (!TEMP_DISABLE_PLAY_RESTRICTIONS && impounded) {
         daily.impoundedToday = true
         handoverActiveOrders(shift, '今日第 3 次执勤违规被暂扣用车，平台已接手未完成订单')
         shift.lastNotice = `在「${inter.name}」因「${reasons.join('、')}」第 3 次被查！罚款 ¥${fine} 并暂扣用车，本班提前收工。`
       } else {
-        shift.lastNotice = `在「${inter.name}」因「${reasons.join('、')}」被罚 ¥${fine}（今日 ${daily.policeViolationsToday}/${DELIVERY_CONFIG.policeImpoundThreshold} 次，第 3 次将扣车）。`
+        shift.lastNotice = `在「${inter.name}」因「${reasons.join('、')}」被罚 ¥${fine}（今日 ${daily.policeViolationsToday} 次）。`
       }
       markOp()
       return { ok: true, game: g }
@@ -827,12 +828,12 @@ export function advanceDelivery(g: Game, action: DeliveryAction, opId: string): 
         shift.shiftFinesAndAccidents += amount
         shift.shiftNetIncome += amount
       }
-      if (injury === 'severe') {
+      if (!TEMP_DISABLE_PLAY_RESTRICTIONS && injury === 'severe') {
         daily.suspendedToday = true
         handoverActiveOrders(shift, '发生较重非致死事故，平台已接手未完成订单，今日停工休养')
         shift.lastNotice = `${note}（较重伤停工，未完订单已转交，请确认收工休养）。`
       } else {
-        shift.lastNotice = `${note}（伤情：${injury === 'moderate' ? '中度' : '轻伤'}，注意在手餐品洒漏风险）。`
+        shift.lastNotice = `${note}（伤情：${injury === 'severe' ? '较重' : injury === 'moderate' ? '中度' : '轻伤'}，注意在手餐品洒漏风险）。`
       }
       markOp()
       return { ok: true, game: g }
