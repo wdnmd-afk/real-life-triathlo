@@ -1,7 +1,7 @@
 <script setup lang='ts'>
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import {
-  Bike, Building2, CarFront, CheckCircle2, ChevronRight, Coffee, Flame,
+  Bell, Bike, Building2, CarFront, CheckCircle2, ChevronRight, Coffee, Flame,
   Keyboard, Moon, Package, Pause, RotateCcw, Shield, ShoppingBag, Sparkles, Sun, Wallet, X,
 } from 'lucide-vue-next'
 import { DELIVERY_CONFIG } from '../../shared/delivery'
@@ -24,6 +24,8 @@ import { STEER_PRESETS, useDriveSettings } from '../driveSettings'
 import { DRIVER_LICENSE_MAX_POINTS } from '../../shared/taxi'
 import heroSunsetUrl from './hero-gz-sunset.png'
 import { HomeAtmosphere } from './HomeAtmosphere'
+import InboxModal from './InboxModal.vue'
+import { useInbox } from './useInbox'
 import { useShop } from './useShop'
 import './home.css'
 
@@ -38,7 +40,7 @@ const emit = defineEmits<{
   pause: []
 }>()
 
-type HomePanel = 'none' | 'work' | 'shop' | 'assets' | 'keys'
+type HomePanel = 'none' | 'work' | 'shop' | 'assets' | 'inbox' | 'keys'
 
 const activePanel = ref<HomePanel>('none')
 const shopCategory = ref<ShopCategory>('scooter')
@@ -50,6 +52,11 @@ const gameRef = shallowRef<Game | undefined>(props.game)
 watch(() => props.game, next => { gameRef.value = next })
 
 const { shopBusy, shopMsg, shopMsgTone, sendShop } = useShop(gameRef, props.applyGame)
+const { inboxBusy, inboxMsg, inboxTone, sendInbox } = useInbox(gameRef, props.applyGame)
+const inboxMessages = computed(() => props.game.inbox?.messages ?? [])
+const unreadInboxCount = computed(() => inboxMessages.value.filter(m => !m.read).length)
+const unpaidFineCount = computed(() => inboxMessages.value.filter(m => m.fineMeta?.status === 'unpaid').length)
+const unpaidFineTotal = computed(() => inboxMessages.value.reduce((s, m) => s + (m.fineMeta?.status === 'unpaid' ? m.fineMeta.amount : 0), 0))
 const { bindings, rebind, resetAll, formatKeyCode } = useKeybindings()
 const { settings: driveSettings, setCharacter, setSteerSensitivity, setSteerReturnSpeed, applyPreset, resetDriveSettings } = useDriveSettings()
 const driverChoices = [{ id: 'male', label: '男主角' }, { id: 'female', label: '女主角' }] as const
@@ -172,7 +179,7 @@ const stageTrackStyle = computed(() => {
       filter: 'brightness(1.04) contrast(1.04)',
     }
   }
-  if (activePanel.value === 'work' || activePanel.value === 'shop') {
+  if (activePanel.value === 'work' || activePanel.value === 'shop' || activePanel.value === 'inbox') {
     return {
       transform: `translate3d(${px}px, ${py}px, 0) scale(1.09)`,
       filter: 'brightness(0.8) saturate(1.08)',
@@ -308,6 +315,15 @@ onUnmounted(() => {
         <span class='home-chip rent'>
           房租 ¥{{ rent }} · {{ game.cash >= rent ? '已攒够' : `差 ¥${rent - game.cash}` }}
         </span>
+        <button class='home-icon-btn' @click='openPanel("inbox")'>
+          <Bell :size='14'/> 信息
+          <span v-if='unpaidFineCount > 0' style='margin-left:4px;padding:0 6px;border-radius:999px;background:#ef4444;color:#fff;font-size:11px;font-weight:800'>
+            {{ unpaidFineCount }}罚单
+          </span>
+          <span v-else-if='unreadInboxCount > 0' style='margin-left:4px;padding:0 6px;border-radius:999px;background:#38e8d4;color:#06211e;font-size:11px;font-weight:800'>
+            {{ unreadInboxCount }}
+          </span>
+        </button>
         <button class='home-icon-btn' @click='emit("pause")'>
           <Pause :size='14'/> 主菜单
         </button>
@@ -365,6 +381,27 @@ onUnmounted(() => {
           <ChevronRight :size='19' class='menu-entry-arrow'/>
         </button>
 
+        <button class='menu-entry' :disabled='locked' @click='openPanel("inbox")'>
+          <div class='menu-entry-main'>
+            <Bell :size='21' :style='{ color: unpaidFineCount > 0 ? "#f87171" : "#38e8d4" }'/>
+            <div>
+              <div class='menu-entry-title'>
+                信息中心
+                <span v-if='unpaidFineCount > 0' style='margin-left:6px;padding:1px 7px;border-radius:999px;background:rgba(239,68,68,.26);color:#fca5a5;font-size:11px;font-weight:800'>
+                  待缴 {{ unpaidFineCount }} 笔 · ¥{{ unpaidFineTotal }}
+                </span>
+                <span v-else-if='unreadInboxCount > 0' style='margin-left:6px;padding:1px 7px;border-radius:999px;background:rgba(56,232,212,.22);color:#5eead4;font-size:11px;font-weight:800'>
+                  {{ unreadInboxCount }} 未读
+                </span>
+              </div>
+              <div class='menu-entry-desc'>
+                短信公告 · 驾照 {{ licensePoints }}/{{ DRIVER_LICENSE_MAX_POINTS }} 分缴罚 · 12315 发送
+              </div>
+            </div>
+          </div>
+          <ChevronRight :size='19' class='menu-entry-arrow'/>
+        </button>
+
         <button class='menu-entry keys' :disabled='locked' @click='openPanel("keys")'>
           <div class='menu-entry-main'>
             <Keyboard :size='21'/>
@@ -384,6 +421,17 @@ onUnmounted(() => {
       <Sparkles :size='13' style='color:#ff9e44'/>
       <span>当前住所：{{ equippedHouse.name }}</span>
     </div>
+
+    <!-- 弹窗 4：信息中心（短信 / 公告 / 12123 扣分缴罚 / 12315 发送） -->
+    <InboxModal
+      v-if='activePanel === "inbox"'
+      :game='game'
+      :busy='inboxBusy'
+      :notice='inboxMsg'
+      :notice-tone='inboxTone'
+      :send-inbox='sendInbox'
+      @close='closePanel'
+    />
 
     <!-- 弹窗 1：开始劳累 → 三职业选择（外卖与网约车均按单计件） -->
     <div v-if='activePanel === "work"' class='home-overlay' @click.self='closePanel'>

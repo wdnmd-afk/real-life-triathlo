@@ -8,6 +8,7 @@ import {
   estimateOrderPlan,
   formatClockMin,
 } from '../shared/delivery'
+import { pushRiderPoliceSms } from './inbox'
 import type {
   AccidentEventRecord,
   AccidentType,
@@ -765,6 +766,7 @@ export function advanceDelivery(g: Game, action: DeliveryAction, opId: string): 
       })
       shift.shiftFinesAndAccidents -= fine
       shift.shiftNetIncome -= fine
+      pushRiderPoliceSms(g, inter.name, reasons.join('、'), fine, daily.policeViolationsToday)
 
       if (!TEMP_DISABLE_PLAY_RESTRICTIONS && impounded) {
         daily.impoundedToday = true

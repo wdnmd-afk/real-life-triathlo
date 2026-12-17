@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { DeliveryRequestBody } from '../shared/delivery'
 import type { Game } from '../shared/game'
+import type { InboxRequestBody } from '../shared/inbox'
 import type { ShopRequestBody } from '../shared/shop'
 import type { TaxiRequestBody } from '../shared/taxi'
 import { advanceDelivery, ensureRiderDaily } from './delivery'
+import { advanceInbox, ensureInbox } from './inbox'
 import { advance, fresh } from './rules'
 import { advanceShop, ensurePlayerAssets } from './shop'
 import { advanceTaxi, ensureDriverLicense, ensureTaxiCompat } from './taxi'
@@ -24,6 +26,7 @@ export function gameApi(directory: string) {
     ensurePlayerAssets(parsed)
     ensureDriverLicense(parsed)
     ensureTaxiCompat(parsed)
+    ensureInbox(parsed)
     return parsed
   }
 
@@ -162,5 +165,34 @@ export function gameApi(directory: string) {
     }
   }
 
-  return { handle, handleDelivery, handleShop, handleTaxi, close: () => db.close() }
+  /** 首页信息中心接口（已读、确认缴纳 12123 交通罚款、发送 12315 维权投诉与回执） */
+  async function handleInbox(req: IncomingMessage, res: ServerResponse) {
+    try {
+      if (req.method !== 'POST') return sendJson(res, 405, { error: '仅支持 POST' })
+      if (req.headers['content-type'] !== 'application/json') return sendJson(res, 415, { error: '需 JSON 请求体' })
+      const raw = await readBody(req, 8192)
+      if (raw === null) return sendJson(res, 413, { error: '请求体过大' })
+      let input: InboxRequestBody
+      try { input = JSON.parse(raw) } catch { return sendJson(res, 400, { error: 'JSON 格式无效' }) }
+      if (!Number.isSafeInteger(input?.version) || typeof input?.opId !== 'string' || typeof input?.action?.type !== 'string') {
+        return sendJson(res, 400, { error: '缺少必要参数' })
+      }
+      const current = read()
+      if (current.version !== input.version) return sendJson(res, 409, { game: current, error: '信息状态有更新，已自动同步最新存档。' })
+
+      const outcome = advanceInbox(current, input.action, input.opId)
+      if (!outcome.ok) return sendJson(res, 422, { game: current, error: outcome.error || '当前无法处理该消息操作。' })
+      if (outcome.duplicate) return sendJson(res, 200, { game: outcome.game })
+
+      outcome.game.version++
+      const result = update.run(outcome.game.version, JSON.stringify(outcome.game), input.version)
+      if (!result.changes) return sendJson(res, 409, { game: read(), error: '并发冲突，已取回最新状态。' })
+      sendJson(res, 200, { game: outcome.game, notice: outcome.notice })
+    } catch (error) {
+      console.error('信息中心写入失败', error)
+      sendJson(res, 500, { error: '服务端异常' })
+    }
+  }
+
+  return { handle, handleDelivery, handleShop, handleTaxi, handleInbox, close: () => db.close() }
 }

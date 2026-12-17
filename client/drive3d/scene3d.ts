@@ -310,8 +310,8 @@ function makeSignTexture(
   return tex
 }
 
-// 车内屏幕只复用一张小画布。首次进入视角时立即绘制，之后仅当读数改变才上传。
-function instrumentScreen(w: number, h: number, gltf: boolean) {
+// 车内屏幕只复用一张小画布。支持现代新能源仪表盘与 CarPlay 风格中控屏两种精致版式，仅当读数改变才上传纹理。
+function instrumentScreen(w: number, h: number, gltf: boolean, style: 'cluster' | 'nav' | 'scooter' = 'scooter') {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
@@ -321,13 +321,166 @@ function instrumentScreen(w: number, h: number, gltf: boolean) {
   texture.colorSpace = THREE.SRGBColorSpace
   texture.generateMipmaps = false
   texture.minFilter = THREE.LinearFilter
-  let lastMain = '', lastSub = ''
+  let lastKey = ''
   return {
     texture,
-    draw(main: string, sub: string) {
-      if (lastMain === main && lastSub === sub) return
-      lastMain = main
-      lastSub = sub
+    draw(main: string, sub: string, extra?: { speedKmh?: number; batteryPct?: number; gear?: string; distText?: string }) {
+      const key = `${main}|${sub}|${extra?.speedKmh ?? ''}|${extra?.batteryPct ?? ''}|${extra?.gear ?? ''}|${extra?.distText ?? ''}`
+      if (lastKey === key) return
+      lastKey = key
+
+      if (style === 'cluster') {
+        const bg = ctx.createLinearGradient(0, 0, 0, h)
+        bg.addColorStop(0, '#07131f')
+        bg.addColorStop(1, '#040a12')
+        ctx.fillStyle = bg
+        ctx.fillRect(0, 0, w, h)
+
+        const lineG = ctx.createLinearGradient(0, 0, w, 0)
+        lineG.addColorStop(0, 'rgba(56,189,248,0)')
+        lineG.addColorStop(0.5, '#38e8d4')
+        lineG.addColorStop(1, 'rgba(56,189,248,0)')
+        ctx.fillStyle = lineG
+        ctx.fillRect(0, 0, w, 3)
+
+        const speed = extra?.speedKmh ?? 0
+        const bat = Math.max(0, Math.min(100, Math.round(extra?.batteryPct ?? 85)))
+        const gear = extra?.gear ?? 'P'
+
+        // 左侧弧形电驱能量表
+        const ratio = Math.min(1, speed / 90)
+        ctx.strokeStyle = 'rgba(148,163,184,0.18)'
+        ctx.lineWidth = 7
+        ctx.beginPath()
+        ctx.arc(w * 0.20, h * 0.54, h * 0.34, Math.PI * 0.72, Math.PI * 2.28)
+        ctx.stroke()
+        ctx.strokeStyle = speed > 65 ? '#f59e0b' : '#38e8d4'
+        ctx.beginPath()
+        ctx.arc(w * 0.20, h * 0.54, h * 0.34, Math.PI * 0.72, Math.PI * (0.72 + 1.56 * ratio))
+        ctx.stroke()
+        ctx.fillStyle = '#94a3b8'
+        ctx.font = `600 ${Math.round(h * 0.11)}px "Microsoft YaHei", sans-serif`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('电驱输出', w * 0.20, h * 0.54)
+
+        // 中央清晰大号时速（居于方向盘上拱窗内，零遮挡）
+        ctx.fillStyle = '#f8fafc'
+        ctx.font = `800 ${Math.round(h * 0.44)}px system-ui, sans-serif`
+        ctx.fillText(String(speed), w * 0.50, h * 0.44)
+        ctx.fillStyle = '#7dd3fc'
+        ctx.font = `600 ${Math.round(h * 0.12)}px system-ui, sans-serif`
+        ctx.fillText('KM/H', w * 0.50, h * 0.78)
+
+        // 右侧档位 + 电池电量条
+        ctx.fillStyle = gear === 'D' ? '#22c55e' : gear === 'R' ? '#f97316' : '#38bdf8'
+        ctx.font = `800 ${Math.round(h * 0.22)}px system-ui, sans-serif`
+        ctx.fillText(gear, w * 0.82, h * 0.34)
+        const bx = w * 0.70
+        const by = h * 0.60
+        const bw = w * 0.24
+        const bh = 12
+        ctx.fillStyle = 'rgba(148,163,184,0.22)'
+        ctx.fillRect(bx, by, bw, bh)
+        ctx.fillStyle = bat <= 20 ? '#ef4444' : '#34d399'
+        ctx.fillRect(bx, by, (bw * bat) / 100, bh)
+        ctx.fillStyle = '#cbd5e1'
+        ctx.font = `600 ${Math.round(h * 0.11)}px system-ui, sans-serif`
+        ctx.fillText(`${bat}%`, w * 0.82, h * 0.82)
+
+        texture.needsUpdate = true
+        return
+      }
+
+      if (style === 'nav') {
+        const bg = ctx.createLinearGradient(0, 0, w, h)
+        bg.addColorStop(0, '#0a1624')
+        bg.addColorStop(1, '#060d18')
+        ctx.fillStyle = bg
+        ctx.fillRect(0, 0, w, h)
+
+        // 顶部状态栏
+        ctx.fillStyle = 'rgba(255,255,255,0.06)'
+        ctx.fillRect(0, 0, w, 34)
+        ctx.fillStyle = '#38e8d4'
+        ctx.font = '700 15px "Microsoft YaHei", sans-serif'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('● 粤A 智能车机', 16, 17)
+        ctx.fillStyle = '#94a3b8'
+        ctx.textAlign = 'right'
+        ctx.fillText('5G  ·  23°C 广州', w - 16, 17)
+
+        // 左侧电子路网导引卡
+        const mx = 16
+        const my = 48
+        const mw = Math.round(w * 0.36)
+        const mh = h - 92
+        ctx.fillStyle = '#0e2033'
+        ctx.fillRect(mx, my, mw, mh)
+        ctx.strokeStyle = 'rgba(148,163,184,0.22)'
+        ctx.lineWidth = 2
+        ctx.strokeRect(mx, my, mw, mh)
+        ctx.strokeStyle = 'rgba(148,163,184,0.16)'
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.moveTo(mx + 14, my + mh * 0.35)
+        ctx.lineTo(mx + mw - 14, my + mh * 0.35)
+        ctx.moveTo(mx + 14, my + mh * 0.70)
+        ctx.lineTo(mx + mw - 14, my + mh * 0.70)
+        ctx.moveTo(mx + mw * 0.50, my + 12)
+        ctx.lineTo(mx + mw * 0.50, my + mh - 12)
+        ctx.stroke()
+        ctx.strokeStyle = '#38e8d4'
+        ctx.lineWidth = 5
+        ctx.beginPath()
+        ctx.moveTo(mx + mw * 0.50, my + mh - 20)
+        ctx.lineTo(mx + mw * 0.50, my + mh * 0.35)
+        ctx.lineTo(mx + mw - 20, my + mh * 0.35)
+        ctx.stroke()
+        ctx.fillStyle = '#38bdf8'
+        ctx.beginPath()
+        ctx.arc(mx + mw * 0.50, my + mh - 24, 7, 0, Math.PI * 2)
+        ctx.fill()
+
+        // 右侧行程信息卡
+        const rx = mx + mw + 16
+        const rw = w - rx - 16
+        ctx.fillStyle = 'rgba(56,189,248,0.10)'
+        ctx.fillRect(rx, my, rw, mh)
+        ctx.strokeStyle = 'rgba(56,232,212,0.32)'
+        ctx.lineWidth = 1.5
+        ctx.strokeRect(rx, my, rw, mh)
+
+        ctx.textAlign = 'left'
+        ctx.fillStyle = '#7dd3fc'
+        ctx.font = '700 15px "Microsoft YaHei", sans-serif'
+        ctx.fillText(extra?.distText ? `目的地 · ${extra.distText}` : '当前行驶区域', rx + 14, my + 28)
+
+        ctx.fillStyle = '#f8fafc'
+        ctx.font = '700 24px "Microsoft YaHei", sans-serif'
+        ctx.fillText(main, rx + 14, my + 68, rw - 24)
+
+        ctx.fillStyle = '#cbd5e1'
+        ctx.font = '600 17px "Microsoft YaHei", sans-serif'
+        ctx.fillText(`道路：${sub}`, rx + 14, my + 112, rw - 24)
+
+        ctx.fillStyle = '#34d399'
+        ctx.font = '600 14px "Microsoft YaHei", sans-serif'
+        ctx.fillText('安全礼让 · 规范行车', rx + 14, my + mh - 24, rw - 24)
+
+        // 底部功能条
+        ctx.fillStyle = 'rgba(255,255,255,0.05)'
+        ctx.fillRect(0, h - 32, w, 32)
+        ctx.fillStyle = '#94a3b8'
+        ctx.font = '600 13px "Microsoft YaHei", sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText('导航        音乐        空调 23°C        接单助手', w / 2, h - 16)
+
+        texture.needsUpdate = true
+        return
+      }
+
       ctx.fillStyle = '#061623'
       ctx.fillRect(0, 0, w, h)
       ctx.fillStyle = '#42dfc3'
@@ -4068,8 +4221,8 @@ export class GuangzhouScene3D {
     // 热替换第一人称精模驾驶舱（保留 SteeringWheel 随转向角平滑转动 + 仪表/车机双屏动态亮显）
     if (cockpitTpl) {
       const cockpitModel = cockpitTpl.scene.clone(true)
-      this.speedScreen = instrumentScreen(384, 144, true)
-      this.navScreen = instrumentScreen(384, 240, true)
+      this.speedScreen = instrumentScreen(512, 192, true, 'cluster')
+      this.navScreen = instrumentScreen(512, 300, true, 'nav')
       const clusterTex = this.trackTex(this.speedScreen.texture)
       const navTex = this.trackTex(this.navScreen.texture)
       const clusterFace = findNodeByName(cockpitModel, 'ClusterFace')
@@ -4954,8 +5107,19 @@ export class GuangzhouScene3D {
     if (first && this.speedScreen && (this.lastMode !== mode || this.screenAge >= 0.1)) {
       this.screenAge = 0
       if (this.navScreen) {
-        this.speedScreen.draw(`${engine.speedKmh} km/h`, `${engine.gear}   ·   电量 ${Math.round(s.batteryPct)}%`)
-        this.navScreen.draw(engine.hasActiveTarget ? engine.order.destinationName : engine.districtName, engine.roadName)
+        const distM = engine.distanceToTarget
+        const distText = !engine.hasActiveTarget ? '' : distM >= 1000 ? `${(distM / 1000).toFixed(1)}km` : `${distM}m`
+        this.speedScreen.draw(`${engine.speedKmh}`, `${engine.gear}`, {
+          speedKmh: engine.speedKmh,
+          // 显示整百分比，细微耗电不应使缓存失效并反复上传整张仪表纹理。
+          batteryPct: Math.round(s.batteryPct),
+          gear: engine.gear,
+        })
+        this.navScreen.draw(
+          engine.hasActiveTarget ? engine.order.destinationName : engine.districtName,
+          engine.roadName,
+          { distText },
+        )
       } else {
         this.speedScreen.draw(String(engine.speedKmh), 'km/h')
       }
@@ -5116,7 +5280,9 @@ export class GuangzhouScene3D {
     if (mode !== this.lastMode) {
       // 离开车内时不能让追尾相机穿过已经显示的头部与后窗。
       if (this.lastMode === 'first') this.camReady = false
-      this.camera.fov = mode === 'first' ? (this.vehicleKind === 'scooter' ? 78 : 68) : 60
+      // 领口与袖子共用网格，把近裁面留在领口前、手腕后，避免衣服挡住仪表。
+      this.camera.near = mode === 'first' && this.vehicleKind === 'car' ? 0.34 : 0.25
+      this.camera.fov = mode === 'first' ? (this.vehicleKind === 'scooter' ? 76 : 68) : 60
       this.camera.updateProjectionMatrix()
       this.lastMode = mode
     }
@@ -5125,8 +5291,8 @@ export class GuangzhouScene3D {
         desiredPos.set(0, 1.465, -0.095)
         desiredLook.set(0, -2.65, 30)
       } else {
-        // 驾驶舱 v004 的仪表上沿比方向盘低，视线从方向盘上半圈内穿过。
-        desiredPos.set(0.38, 1.31, -0.04)
+        // 从方向盘上半圈内读取 v005 仪表，避免回正标压住中央数字。
+        desiredPos.set(0.38, 1.265, 0.015)
         desiredLook.set(0.28, -0.75, 36)
       }
       // 用同一个车体姿态变换眼点与注视点，坡道上握把、仪表和手不会相互漂移。

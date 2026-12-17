@@ -1,4 +1,5 @@
 import type { DeliveryShiftState, RiderDailyState, ShiftReceiptSummary } from './delivery'
+import type { InboxState } from './inbox'
 import type { PlayerAssets } from './shop'
 import type { DriverLicenseState, TaxiShiftState } from './taxi'
 
@@ -75,4 +76,6 @@ export interface Game {
   lastReceipt?: ShiftReceiptSummary
   /** 玩家名下持久化的车辆、房产与装备资产 */
   assets?: PlayerAssets
+  /** 首页信息中心：短信、系统/平台公告、交警 12123 扣分缴罚通知与 12315 维权记录 */
+  inbox?: InboxState
 }

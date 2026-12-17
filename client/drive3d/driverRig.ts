@@ -108,11 +108,13 @@ export function createDriverRig(template: LoadedSceneTemplate, controls: THREE.O
       : new THREE.Vector3(0.38 + sign * 0.135, 0.29, 0.74)
     limb(bone(`UpperLeg.${side}`), bone(`LowerLeg.${side}`), foot, new THREE.Vector3(sign * 0.12, 0.7, 1))(ankle)
     const hand = bone(`Hand.${side}`)
-    const solve = limb(bone(`UpperArm.${side}`), bone(`LowerArm.${side}`), hand, new THREE.Vector3(sign * 0.48, -1, -0.2))
+    // 汽车模式放低手肘极向量，自然贴合方向盘两侧 9:30 / 2:30 位置，避免僵直手臂突兀横穿第一人称画面
+    const elbowPole = scooter ? new THREE.Vector3(sign * 0.48, -1, -0.2) : new THREE.Vector3(sign * 0.52, -1.35, -0.45)
+    const solve = limb(bone(`UpperArm.${side}`), bone(`LowerArm.${side}`), hand, elbowPole)
     const grip = scooter ? findNodeByName(steering, `Grip.${socketSide}`) : null
     if (scooter && !grip) throw new Error('电动车缺少握把挂点')
-    // 方向盘轮缘半径 0.172m，手掌贴合十点和两点附近。握把随转向轴一起旋转。
-    const palm = grip ? grip.position.clone() : new THREE.Vector3(sign * 0.155, 0.075, 0)
+    // v005 方向盘轮缘半径 0.168m，手掌自然轻搭 9 点半与 2 点半轮缘。
+    const palm = grip ? grip.position.clone() : new THREE.Vector3(sign * 0.162, -0.018, 0)
     const wrist = new THREE.Vector3(), rotation = new THREE.Quaternion()
     const handRest = orientation(hand)
     const handAxis = point(hand).sub(point(hand.parent!)).normalize()

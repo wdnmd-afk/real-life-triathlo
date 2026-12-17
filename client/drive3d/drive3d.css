@@ -24,24 +24,28 @@
   display: block;
 }
 
-/* 左上角：极简半透明黑色动态提示条 */
+/* 左上角：极简精瘦任务状态条（位于路况提示窗上方，绝不遮挡主视野） */
 .gta-toast {
   position: absolute;
-  left: 22px;
-  top: 20px;
+  left: 18px;
+  top: 16px;
   display: inline-flex;
   align-items: center;
-  gap: 14px;
-  max-width: min(620px, 64vw);
-  padding: 9px 15px;
-  border-radius: 4px;
-  background: rgba(14, 18, 24, 0.76);
-  backdrop-filter: blur(8px);
+  gap: 10px;
+  max-width: min(360px, 42vw);
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: rgba(12, 17, 26, 0.72);
+  backdrop-filter: blur(10px);
   color: #f4f6fa;
-  font-size: 14px;
-  font-weight: 500;
-  border-left: 3px solid rgba(255, 255, 255, 0.34);
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-left: 3px solid rgba(56, 232, 212, 0.75);
   pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: border-color .18s, background .18s;
 }
 .gta-toast.alert {
@@ -126,21 +130,23 @@
   color: #fff;
 }
 
-/* 右上角：五星评分 + 荧光绿描边金额 + 微控条 */
+/* 右上角：紧凑克制的评分、金额与快捷控制 */
 .gta-top-right {
   position: absolute;
-  right: 24px;
-  top: 18px;
+  right: 18px;
+  top: 14px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 3px;
+  gap: 2px;
   z-index: 3;
 }
 .gta-stars {
   display: flex;
-  gap: 3px;
-  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.85));
+  gap: 2px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+  transform: scale(0.86);
+  transform-origin: right center;
 }
 .gta-stars svg {
   color: rgba(255, 255, 255, 0.28);
@@ -156,30 +162,30 @@
   background: none !important;
   color: #5ee27a !important;
   font-family: 'Impact', 'Arial Black', 'Microsoft YaHei', sans-serif;
-  font-size: 32px;
+  font-size: 26px;
   line-height: 1.05;
-  letter-spacing: 1px;
+  letter-spacing: 0.6px;
   text-shadow:
-    -2px -2px 0 #0b1910,
-     2px -2px 0 #0b1910,
-    -2px  2px 0 #0b1910,
-     2px  2px 0 #0b1910,
-     0    4px 10px rgba(0, 0, 0, 0.72);
+    -1.5px -1.5px 0 #0b1910,
+     1.5px -1.5px 0 #0b1910,
+    -1.5px  1.5px 0 #0b1910,
+     1.5px  1.5px 0 #0b1910,
+     0      3px   8px rgba(0, 0, 0, 0.72);
 }
 .gta-money:hover {
   filter: brightness(1.12);
 }
 .gta-slot {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.9);
-  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
-  margin-bottom: 4px;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  margin-bottom: 2px;
 }
 .gta-mini-controls {
   display: flex;
-  gap: 6px;
-  opacity: 0.72;
+  gap: 5px;
+  opacity: 0.56;
   transition: opacity .18s;
 }
 .gta-mini-controls:hover,
@@ -1101,22 +1107,22 @@
   color: rgba(235, 246, 255, 0.82);
 }
 
-/* ===== 顶部四步网约车行程进度条 ===== */
+/* ===== 顶部四步网约车行程进度条（紧凑轻量化） ===== */
 .taxi-stepper {
   position: absolute;
-  top: 14px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: 6px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(13, 19, 30, 0.82);
+  background: rgba(12, 17, 26, 0.72);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #b7c6d9;
-  font-size: 12px;
+  font-size: 11px;
   z-index: 15;
   pointer-events: none;
 }

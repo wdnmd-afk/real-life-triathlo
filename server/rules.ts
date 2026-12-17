@@ -1,6 +1,7 @@
 import { jobs, living, rent, slots, TEMP_DISABLE_PLAY_RESTRICTIONS, week } from '../shared/game'
 import type { Action, Game, Job } from '../shared/game'
 import { createDeliveryShift, ensureRiderDaily } from './delivery'
+import { ensureInbox } from './inbox'
 import { ensurePlayerAssets } from './shop'
 import { createTaxiShift, driverLicenseSuspendDaysLeft, ensureDriverLicense } from './taxi'
 
@@ -12,6 +13,7 @@ export function fresh(version = 0): Game {
   ensureRiderDaily(g)
   ensurePlayerAssets(g)
   ensureDriverLicense(g)
+  ensureInbox(g)
   return g
 }
 

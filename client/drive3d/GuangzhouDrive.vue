@@ -1874,7 +1874,7 @@ onUnmounted(() => {
     <!-- 电子监控抓拍瞬时闪光灯特效 -->
     <div v-if='cameraFlash' class='camera-flash-overlay' aria-hidden='true'/>
 
-    <!-- 游戏内统一实时提示窗口（红绿灯倒计时 / 电子眼 / 前方预警 / 行车提示流） -->
+    <!-- 游戏内统一实时提示窗口（红绿灯倒计时 / 电子眼 / 前方预警 / 行车提示流，替代分散的顶部电子眼条） -->
     <DriveNoticeWindow
       mode='taxi'
       :speed-kmh='hud.speedKmh'
@@ -1886,24 +1886,6 @@ onUnmounted(() => {
       :battery-pct='hud.batteryPct'
       :hidden='showMap || phoneOpen || Boolean(verifyOrder) || Boolean(activeEvent)'
     />
-
-    <!-- 前方 125m 电子监控语音播报胶囊（限速 / 闯红灯 / 压实线预警） -->
-    <div
-      v-if='hud.nearbyCamera && !showMap && !phoneOpen && !verifyOrder && !activeEvent'
-      class='taxi-cam-alert'
-      :class='{ overspeed: hud.nearbyCamera.camera.kind === "speed_line" && hud.speedKmh > hud.nearbyCamera.camera.speedLimitKmh }'
-    >
-      <Camera :size='15'/>
-      <span>
-        前方 <b>{{ hud.nearbyCamera.distance }}m</b> {{ hud.nearbyCamera.camera.name }}
-        <template v-if='hud.nearbyCamera.camera.kind === "speed_line"'>
-          · 限速 <b>{{ hud.nearbyCamera.camera.speedLimitKmh }}</b> km/h · 禁压实线
-        </template>
-        <template v-else>
-          · 抓拍闯红灯 / 实线变道
-        </template>
-      </span>
-    </div>
 
     <!-- 电子眼抓拍扣分罚款横幅 -->
     <div
@@ -1991,23 +1973,20 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 左上角：极简动态提示条 + 停靠泊位指引胶囊 -->
-    <div class='gta-toast' :class='{ alert: hud.impactFlash || hud.warning, ready: hud.parked }' role='status' aria-live='polite'>
-      <span>{{ promptText }}</span>
+    <!-- 左上角：精简任务指引条（去掉冗长 8 键大条幅与重复预警，画面更清爽通透） -->
+    <div
+      v-if='!showMap && !phoneOpen && !verifyOrder && !activeEvent'
+      class='gta-toast'
+      :class='{ alert: hud.impactFlash, ready: hud.parked }'
+      role='status'
+      aria-live='polite'
+    >
+      <span>{{ hud.warning ? (currentOrder ? `当前行程：${effectiveStage === 'to_pickup' ? '接 ' + currentOrder.passengerName : '送往 ' + currentOrder.dropoffName}` : '自由听单巡航中') : promptText }}</span>
       <div v-if='hud.inside && !hud.parked && (effectiveStage === "to_pickup" || effectiveStage === "to_dropoff")' class='taxi-stop-meter'>
-        <span>泊位刹停进度</span>
+        <span>刹停</span>
         <div class='tsm-track'><i :style='{ width: `${Math.round(hud.stopProgress * 100)}%` }'/></div>
         <b>{{ hud.speedKmh }} km/h</b>
       </div>
-      <span class='gta-keys'>
-        <kbd>{{ formatKeyCode(bindings.drive_turn_left) }}/{{ formatKeyCode(bindings.drive_turn_right) }}</kbd>转向灯
-        <kbd>{{ formatKeyCode(bindings.drive_hazard) }}</kbd>双闪
-        <kbd>{{ formatKeyCode(bindings.drive_boost) }}</kbd>深踩加速
-        <kbd>{{ formatKeyCode(bindings.rider_phone) }}</kbd>接单
-        <kbd>K</kbd>回收
-        <kbd>{{ formatKeyCode(bindings.drive_camera) }}</kbd>视角
-        <kbd>{{ formatKeyCode(bindings.drive_citymap) }}</kbd>地图
-      </span>
     </div>
 
     <!-- 左上展开：3D 碰撞、空间哈希与车道断面监视器（按 C 开启） -->

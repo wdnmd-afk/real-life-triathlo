@@ -5,6 +5,7 @@
  */
 import { TEMP_DISABLE_PLAY_RESTRICTIONS } from '../shared/game'
 import type { Entry, Game } from '../shared/game'
+import { pushTrafficFineMessage } from './inbox'
 import {
   buildTaxiEvent,
   CAMERA_PENALTIES,
@@ -384,29 +385,21 @@ export function advanceTaxi(g: Game, action: TaxiAction, opId: string): TaxiAdva
 
       const prevPoints = license.points
       license.points = Math.max(0, license.points - rule.points)
-      license.records = [
-        {
-          id: `cam-${Date.now().toString(36)}-${shift.seq++}`,
-          day: g.day,
-          slot: g.slot,
-          kind: action.kind,
-          roadName: action.roadName || '广州道路',
-          detail: action.detail || rule.label,
-          points: rule.points,
-          fine: rule.fine,
-        },
-        ...license.records,
-      ].slice(0, 20)
+      const rec = {
+        id: `cam-${Date.now().toString(36)}-${shift.seq++}`,
+        day: g.day,
+        slot: g.slot,
+        kind: action.kind,
+        roadName: action.roadName || '广州道路',
+        detail: action.detail || rule.label,
+        points: rule.points,
+        fine: rule.fine,
+        fineStatus: 'unpaid' as const,
+      }
+      license.records = [rec, ...license.records].slice(0, 20)
 
-      shift.shiftPenalties -= rule.fine
-      shift.shiftNetIncome -= rule.fine
-      bookEntry(g, {
-        job: 'taxi',
-        kind: 'taxi_penalty',
-        label: `电子眼抓拍 · ${rule.label}`,
-        amount: -rule.fine,
-        note: `${action.roadName} · ${action.detail}（驾照 −${rule.points} 分，余 ${license.points} 分）`,
-      })
+      // 扣分即时生效，罚款改为发送「广州交警 12123」短信至首页信息中心，由玩家确认缴纳（不再当场强扣现金）
+      pushTrafficFineMessage(g, rec, license.points, 'taxi_camera')
 
       let licenseSuspendedNow = false
       if (!TEMP_DISABLE_PLAY_RESTRICTIONS && license.points <= 0 && prevPoints > 0) {
@@ -417,9 +410,9 @@ export function advanceTaxi(g: Game, action: TaxiAction, opId: string): TaxiAdva
         shift.currentOrder = null
         shift.stage = 'idle'
         licenseSuspendedNow = true
-        shift.lastNotice = `电子眼抓拍「${rule.label}」扣 ${rule.points} 分罚 ¥${rule.fine}！驾驶证 12 分已扣光，未来 ${DRIVER_LICENSE_SUSPEND_DAYS} 天（一周）无法接网约车单！`
+        shift.lastNotice = `电子眼抓拍「${rule.label}」扣 ${rule.points} 分！驾驶证 12 分已扣光，罚单 ¥${rule.fine} 已发至首页信息中心，未来 ${DRIVER_LICENSE_SUSPEND_DAYS} 天停运！`
       } else {
-        shift.lastNotice = `电子眼抓拍 · ${rule.label}：罚款 ¥${rule.fine}、驾照扣 ${rule.points} 分（剩余 ${license.points}/12 分）`
+        shift.lastNotice = `电子眼抓拍 · ${rule.label}：驾照扣 ${rule.points} 分（余 ${license.points}/12 分），¥${rule.fine} 待缴罚单已发送至首页信息中心`
       }
 
       recordOp(shift, opId)

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   HardHat,
+  History,
   Info,
   ShieldAlert,
   Siren,
@@ -18,6 +19,7 @@ export interface NoticeHistoryItem {
   id: number
   tone: 'danger' | 'warn' | 'ok' | 'info'
   tag: string
+  key: string
   text: string
 }
 
@@ -40,44 +42,44 @@ const props = defineProps<{
 }>()
 
 const collapsed = ref(false)
+const showHistory = ref(false)
 const history = ref<NoticeHistoryItem[]>([])
 let seq = 1
-let lastRecordedText = ''
 
-function pushHistory(tone: NoticeHistoryItem['tone'], tag: string, text: string) {
+function pushHistory(tone: NoticeHistoryItem['tone'], tag: string, dedupKey: string, text: string) {
   const clean = text.trim()
-  if (!clean || clean === lastRecordedText) return
-  lastRecordedText = clean
+  if (!clean) return
+  // 同类/同目标去重，避免距离每次变化 1m 就刷满历史列表
+  if (history.value[0]?.key === dedupKey || history.value[0]?.text === clean) return
   history.value = [
-    { id: seq++, tone, tag, text: clean },
-    ...history.value.slice(0, 3),
+    { id: seq++, tone, tag, key: dedupKey, text: clean },
+    ...history.value.filter(h => h.key !== dedupKey).slice(0, 4),
   ]
 }
 
-// 监听高价值提示变更，自动归档至提示窗历史流，方便玩家回看刚闪过的路况或规则提示
 watch(
   () => props.liveMessage,
   msg => {
     if (!msg) return
-    pushHistory(props.liveTone ?? 'info', props.mode === 'taxi' ? '行车' : '配送', msg)
+    pushHistory(props.liveTone ?? 'info', props.mode === 'taxi' ? '行车' : '配送', `msg:${msg}`, msg)
   },
 )
 
 watch(
-  () => props.warning?.id,
-  () => {
-    if (!props.warning) return
+  () => (props.warning ? `${props.warning.category}:${props.warning.id}` : ''),
+  key => {
+    if (!key || !props.warning) return
     const w = props.warning
     const msg = w.category === 'red_light'
-      ? `前方 ${w.distance}m ${w.label}，请减速停等`
+      ? `${w.label} · 减速停等`
       : w.category === 'pedestrian'
-        ? `前方 ${w.distance}m 斑马线/路边行人，注意礼让`
+        ? `前方行人 · 礼让减速`
         : w.category === 'roadwork'
-          ? `前方 ${w.distance}m 道路施工占道，请提前变道`
+          ? `前方施工占道 · 提前变道`
           : w.category === 'puddle'
-            ? `前方 ${w.distance}m 路面积水，请减速通过`
-            : `前方 ${w.distance}m ${w.label}，注意安全车距`
-    pushHistory(w.category === 'red_light' || w.category === 'pedestrian' ? 'danger' : 'warn', '预警', msg)
+            ? `路面积水 · 慢速通过`
+            : `${w.label} · 保持安全车距`
+    pushHistory(w.category === 'red_light' || w.category === 'pedestrian' ? 'danger' : 'warn', '预警', key, msg)
   },
 )
 
@@ -85,12 +87,12 @@ const signalAdvice = computed(() => {
   const sig = props.upcomingSignal
   if (!sig) return ''
   if (sig.color === 'red') {
-    return sig.distance <= 35 ? '红灯亮起 · 请立即刹停于停止线前' : '前方红灯 · 请提前松油减速准备停等'
+    return sig.distance <= 35 ? '红灯停等 · 勿越停止线' : '前方红灯 · 提前减速'
   }
   if (sig.color === 'yellow') {
-    return sig.distance <= 35 ? '黄灯闪烁 · 建议减速停等切勿抢行' : '前方黄灯即将变红 · 注意减速'
+    return sig.distance <= 35 ? '黄灯亮起 · 减速勿抢行' : '即将变红 · 注意控速'
   }
-  return sig.remainingSec <= 3 ? '绿灯即将结束 · 谨慎评估通过' : '绿灯畅行 · 过路口注意礼让行人'
+  return sig.remainingSec <= 3 ? '绿灯将尽 · 谨慎通过' : '绿灯通行 · 礼让行人'
 })
 
 const cameraOverspeed = computed(() => {
@@ -101,7 +103,6 @@ const cameraOverspeed = computed(() => {
 const activeAlerts = computed(() => {
   const list: { key: string; tone: 'danger' | 'warn' | 'ok' | 'info'; icon: 'camera' | 'warn' | 'police' | 'helmet' | 'info'; title: string; detail: string }[] = []
 
-  // 1. 电子眼测速 / 闯红灯监控提示
   if (props.nearbyCamera) {
     const cam = props.nearbyCamera.camera
     if (cam.kind === 'speed_line') {
@@ -110,22 +111,21 @@ const activeAlerts = computed(() => {
         tone: cameraOverspeed.value ? 'danger' : 'warn',
         icon: 'camera',
         title: cameraOverspeed.value
-          ? `超速警报！限速 ${cam.speedLimitKmh} km/h`
-          : `前方 ${props.nearbyCamera.distance}m 测速电子眼`,
-        detail: `${cam.name} · 当前 ${props.speedKmh} km/h，禁压双黄实线`,
+          ? `超速！限速 ${cam.speedLimitKmh} km/h`
+          : `前方 ${props.nearbyCamera.distance}m 测速监控`,
+        detail: `${cam.name} · 限速 ${cam.speedLimitKmh} · 禁压实线`,
       })
     } else {
       list.push({
         key: 'cam',
         tone: 'warn',
         icon: 'camera',
-        title: `前方 ${props.nearbyCamera.distance}m 路口电子警察`,
-        detail: `${cam.name} · 抓拍闯红灯与实线变道`,
+        title: `前方 ${props.nearbyCamera.distance}m 电子警察`,
+        detail: `${cam.name} · 抓拍闯红灯/实线变道`,
       })
     }
   }
 
-  // 2. 前方碰撞 / 行人 / 施工 / 积水实时预警
   if (props.warning && props.warning.category !== 'red_light') {
     const w = props.warning
     list.push({
@@ -134,24 +134,23 @@ const activeAlerts = computed(() => {
       icon: 'warn',
       title: `前方 ${w.distance}m ${w.label}`,
       detail: w.category === 'pedestrian'
-        ? '请减速避让行人，避免碰撞定责'
+        ? '礼让行人，减速慢行'
         : w.category === 'roadwork'
-          ? '前方占道施工，请提前打灯变道绕行'
+          ? '占道施工，请变道绕行'
           : w.category === 'puddle'
-            ? '路面深水易打滑溅水，请慢速通过'
-            : '车距过近，请注意刹车避险',
+            ? '深水易滑，减速通过'
+            : '车距偏近，注意刹车',
     })
   }
 
-  // 3. 骑手模式专项合规提醒（头盔 + 车道 + 执勤路口）
   if (props.mode === 'rider') {
     if (props.helmetOn === false) {
       list.push({
         key: 'rider-helmet',
         tone: props.upcomingSignal?.enforcement ? 'danger' : 'warn',
         icon: 'helmet',
-        title: props.upcomingSignal?.enforcement ? '前方交警执勤 · 未戴头盔将受罚！' : '尚未佩戴骑手头盔',
-        detail: '停稳后按 H 或点击右下角「佩戴头盔」即可安全通行',
+        title: props.upcomingSignal?.enforcement ? '前方交警执勤 · 未戴头盔！' : '未佩戴骑手头盔',
+        detail: '停稳按 H 或点右下角「佩戴头盔」',
       })
     }
     if (props.laneCompliant === false && props.speedKmh > 5) {
@@ -159,69 +158,84 @@ const activeAlerts = computed(() => {
         key: 'rider-lane',
         tone: 'warn',
         icon: 'police',
-        title: '当前偏离非机动车道',
-        detail: '请靠右行驶在青绿色非机动车道或机动车道最右侧',
+        title: '偏离非机动车道',
+        detail: '请靠右行驶在青绿非机动车道',
       })
     }
   }
 
-  // 4. 低电量补能提醒
   if (props.batteryPct !== undefined && props.batteryPct <= 20) {
     list.push({
       key: 'low-bat',
       tone: props.batteryPct <= 10 ? 'danger' : 'warn',
       icon: 'warn',
-      title: `电量偏低（剩余 ${Math.round(props.batteryPct)}%）`,
-      detail: props.mode === 'taxi' ? '建议调高动能回收档位或前往超充站补电' : '请尽快前往附近共享换电柜换电',
+      title: `低电量 ${Math.round(props.batteryPct)}%`,
+      detail: props.mode === 'taxi' ? '请调高动能回收或前往超充站' : '请前往共享换电柜补电',
     })
   }
 
-  // 5. 当前重要系统/导演提示
+  // 仅当当前无更紧急的红灯/电子眼同义重复时，显示精简系统提示
   if (props.liveMessage) {
     list.push({
       key: 'live-msg',
       tone: props.liveTone ?? 'info',
       icon: 'info',
-      title: props.mode === 'taxi' ? '实时路况提示' : '实时配送提示',
-      detail: props.liveMessage,
+      title: props.liveMessage,
+      detail: '',
     })
   }
 
-  return list
+  // 控制最多同时展示 2 条高优提示，保持画面绝对干净清爽
+  return list.slice(0, 2)
 })
 
+const hasContent = computed(() => Boolean(props.upcomingSignal || activeAlerts.value.length || showHistory.value))
 const hasUrgent = computed(() =>
   Boolean(props.upcomingSignal?.mustStop || cameraOverspeed.value || activeAlerts.value.some(a => a.tone === 'danger')),
 )
 </script>
 
 <template>
+  <!-- 注意：外层与头部均使用 div，彻底隔离 client/style.css 全局 header { position: fixed } 样式污染 -->
   <aside
     v-if='!hidden'
     class='dnw-window'
-    :class='{ collapsed, urgent: hasUrgent, rider: mode === "rider" }'
+    :class='{ collapsed: collapsed || !hasContent, urgent: hasUrgent, rider: mode === "rider" }'
     aria-label='行车与路况实时提示窗口'
   >
-    <header class='dnw-head' @click='collapsed = !collapsed'>
+    <div class='dnw-head' @click='collapsed = !collapsed'>
       <div class='dnw-head-title'>
-        <Siren v-if='hasUrgent' :size='15' class='dnw-ico-danger'/>
-        <Bell v-else :size='15' class='dnw-ico-info'/>
-        <strong>路况提示窗</strong>
+        <Siren v-if='hasUrgent' :size='14' class='dnw-ico-danger'/>
+        <Bell v-else :size='14' class='dnw-ico-info'/>
+        <strong>路况提示</strong>
         <span v-if='upcomingSignal' class='dnw-mini-pill' :class='upcomingSignal.color'>
-          {{ upcomingSignal.color === 'red' ? '红灯' : upcomingSignal.color === 'yellow' ? '黄灯' : '绿灯' }}
+          {{ upcomingSignal.color === 'red' ? '红' : upcomingSignal.color === 'yellow' ? '黄' : '绿' }}
           {{ upcomingSignal.remainingSec }}s · {{ upcomingSignal.distance }}m
         </span>
-        <span v-else class='dnw-mini-pill clear'>畅行</span>
+        <span v-else class='dnw-mini-pill clear'>道路畅通</span>
       </div>
-      <button type='button' class='dnw-toggle' :title='collapsed ? "展开提示窗" : "收起提示窗"'>
-        <ChevronDown v-if='collapsed' :size='15'/>
-        <ChevronUp v-else :size='15'/>
-      </button>
-    </header>
+      <div class='dnw-head-actions'>
+        <button
+          v-if='history.length'
+          type='button'
+          class='dnw-hist-btn'
+          :class='{ active: showHistory }'
+          title='查看最近提示记录'
+          @click.stop='showHistory = !showHistory; if (showHistory) collapsed = false'
+        >
+          <History :size='12'/>
+          <span>{{ history.length }}</span>
+        </button>
+        <button type='button' class='dnw-toggle' :title='collapsed ? "展开提示窗" : "收起提示窗"'>
+          <ChevronDown v-if='collapsed || !hasContent' :size='14'/>
+          <ChevronUp v-else :size='14'/>
+        </button>
+      </div>
+    </div>
 
-    <div v-if='!collapsed' class='dnw-body'>
-      <!-- 1. 红绿灯实时倒计时卡片 -->
-      <section
+    <div v-if='!collapsed && hasContent' class='dnw-body'>
+      <!-- 1. 红绿灯实时倒计时卡（仅靠近路口 145m 内出现） -->
+      <div
         v-if='upcomingSignal'
         class='dnw-signal-card'
         :class='[upcomingSignal.color, { stop: upcomingSignal.mustStop }]'
@@ -238,20 +252,16 @@ const hasUrgent = computed(() =>
           </div>
           <p class='dnw-sig-advice'>{{ signalAdvice }}</p>
           <span v-if='upcomingSignal.enforcement' class='dnw-enforce-badge'>
-            <ShieldAlert :size='12'/> 前方交警执勤检查路口
+            <ShieldAlert :size='11'/> 交警执勤路口
           </span>
         </div>
         <div class='dnw-sig-timer' :class='upcomingSignal.color'>
           <b>{{ upcomingSignal.remainingSec }}</b>
-          <small>秒</small>
+          <small>s</small>
         </div>
-      </section>
-      <div v-else class='dnw-signal-idle'>
-        <span class='dnw-dot-idle'/>
-        <span>前方 140m 无红绿灯路口 · 保持安全车速</span>
       </div>
 
-      <!-- 2. 多源实时提示卡片（电子眼 / 预警 / 合规 / 电量 / 事件） -->
+      <!-- 2. 高优实时预警（最多 2 条，杜绝满屏红黄框） -->
       <div v-if='activeAlerts.length' class='dnw-alerts'>
         <div
           v-for='item in activeAlerts'
@@ -259,22 +269,21 @@ const hasUrgent = computed(() =>
           class='dnw-alert-row'
           :class='item.tone'
         >
-          <Camera v-if='item.icon === "camera"' :size='15' class='dnw-row-ico'/>
-          <HardHat v-else-if='item.icon === "helmet"' :size='15' class='dnw-row-ico'/>
-          <ShieldAlert v-else-if='item.icon === "police"' :size='15' class='dnw-row-ico'/>
-          <AlertTriangle v-else-if='item.icon === "warn"' :size='15' class='dnw-row-ico'/>
-          <Info v-else :size='15' class='dnw-row-ico'/>
+          <Camera v-if='item.icon === "camera"' :size='14' class='dnw-row-ico'/>
+          <HardHat v-else-if='item.icon === "helmet"' :size='14' class='dnw-row-ico'/>
+          <ShieldAlert v-else-if='item.icon === "police"' :size='14' class='dnw-row-ico'/>
+          <AlertTriangle v-else-if='item.icon === "warn"' :size='14' class='dnw-row-ico'/>
+          <Info v-else :size='14' class='dnw-row-ico'/>
           <div class='dnw-row-text'>
             <strong>{{ item.title }}</strong>
-            <small>{{ item.detail }}</small>
+            <small v-if='item.detail'>{{ item.detail }}</small>
           </div>
         </div>
       </div>
 
-      <!-- 3. 最近提示记录（最多 3 条，便于回看刚触发的提示） -->
-      <div v-if='history.length' class='dnw-history'>
-        <div class='dnw-hist-label'>最近提示</div>
-        <div v-for='h in history.slice(0, 3)' :key='h.id' class='dnw-hist-row'>
+      <!-- 3. 最近提示记录（默认折叠，点右上角历史图标按需展开） -->
+      <div v-if='showHistory && history.length' class='dnw-history'>
+        <div v-for='h in history.slice(0, 4)' :key='h.id' class='dnw-hist-row'>
           <span class='dnw-hist-tag' :class='h.tone'>{{ h.tag }}</span>
           <span class='dnw-hist-text'>{{ h.text }}</span>
         </div>
@@ -286,15 +295,15 @@ const hasUrgent = computed(() =>
 <style scoped>
 .dnw-window {
   position: fixed;
-  left: 16px;
-  top: 96px;
+  left: 18px;
+  top: 64px;
   z-index: 26;
-  width: 328px;
-  max-width: calc(100vw - 32px);
-  border-radius: 14px;
-  background: rgba(14, 20, 30, 0.84);
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+  width: 288px;
+  max-width: calc(100vw - 36px);
+  border-radius: 12px;
+  background: rgba(12, 17, 26, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
   backdrop-filter: blur(12px);
   color: #edf2f7;
   font-size: 12px;
@@ -303,19 +312,20 @@ const hasUrgent = computed(() =>
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .dnw-window.rider {
-  top: 112px;
+  top: 108px;
 }
 .dnw-window.urgent {
-  border-color: rgba(248, 113, 113, 0.72);
-  box-shadow: 0 10px 28px rgba(239, 68, 68, 0.28);
+  border-color: rgba(248, 113, 113, 0.68);
+  box-shadow: 0 8px 24px rgba(239, 68, 68, 0.24);
 }
 
 .dnw-head {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 11px;
+  gap: 6px;
+  padding: 6px 10px;
   background: rgba(255, 255, 255, 0.04);
   border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   cursor: pointer;
@@ -327,129 +337,113 @@ const hasUrgent = computed(() =>
 .dnw-head-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
 }
 .dnw-head-title strong {
-  font-size: 12.5px;
-  letter-spacing: 0.02em;
+  font-size: 12px;
+  font-weight: 700;
   color: #f8fafc;
+  white-space: nowrap;
 }
-.dnw-ico-info {
-  color: #38bdf8;
+.dnw-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   flex-shrink: 0;
 }
-.dnw-ico-danger {
-  color: #f87171;
-  flex-shrink: 0;
-  animation: dnw-pulse 0.9s infinite;
-}
+.dnw-ico-info { color: #38bdf8; flex-shrink: 0; }
+.dnw-ico-danger { color: #f87171; flex-shrink: 0; animation: dnw-pulse 0.9s infinite; }
+
 .dnw-mini-pill {
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.dnw-mini-pill.red {
-  background: rgba(239, 68, 68, 0.24);
-  color: #fca5a5;
-  border: 1px solid rgba(248, 113, 113, 0.45);
-}
-.dnw-mini-pill.yellow {
-  background: rgba(245, 158, 11, 0.24);
-  color: #fde68a;
-  border: 1px solid rgba(251, 191, 36, 0.45);
-}
-.dnw-mini-pill.green {
-  background: rgba(34, 197, 94, 0.22);
-  color: #86efac;
-  border: 1px solid rgba(74, 222, 128, 0.42);
-}
-.dnw-mini-pill.clear {
-  background: rgba(148, 163, 184, 0.16);
-  color: #cbd5e1;
-}
+.dnw-mini-pill.red { background: rgba(239, 68, 68, 0.24); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.44); }
+.dnw-mini-pill.yellow { background: rgba(245, 158, 11, 0.24); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.44); }
+.dnw-mini-pill.green { background: rgba(34, 197, 94, 0.22); color: #86efac; border: 1px solid rgba(74, 222, 128, 0.40); }
+.dnw-mini-pill.clear { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; }
+
+.dnw-hist-btn,
 .dnw-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  gap: 3px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
   border: none;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.07);
   color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 700;
   cursor: pointer;
 }
+.dnw-hist-btn.active {
+  background: rgba(56, 189, 248, 0.24);
+  color: #7dd3fc;
+}
+.dnw-hist-btn:hover,
 .dnw-toggle:hover {
   background: rgba(255, 255, 255, 0.14);
 }
 
 .dnw-body {
-  padding: 10px 11px;
+  padding: 8px 9px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
-/* 红绿灯实时倒计时卡 */
 .dnw-signal-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: 10px;
-  background: rgba(30, 41, 59, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: rgba(30, 41, 59, 0.68);
+  border: 1px solid rgba(148, 163, 184, 0.20);
 }
-.dnw-signal-card.red {
-  background: rgba(127, 29, 29, 0.36);
-  border-color: rgba(248, 113, 113, 0.56);
-}
-.dnw-signal-card.yellow {
-  background: rgba(120, 53, 15, 0.36);
-  border-color: rgba(251, 191, 36, 0.52);
-}
-.dnw-signal-card.green {
-  background: rgba(20, 83, 45, 0.34);
-  border-color: rgba(74, 222, 128, 0.46);
-}
+.dnw-signal-card.red { background: rgba(127, 29, 29, 0.34); border-color: rgba(248, 113, 113, 0.54); }
+.dnw-signal-card.yellow { background: rgba(120, 53, 15, 0.34); border-color: rgba(251, 191, 36, 0.50); }
+.dnw-signal-card.green { background: rgba(20, 83, 45, 0.30); border-color: rgba(74, 222, 128, 0.44); }
 
 .dnw-lamps {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 5px 5px;
-  border-radius: 8px;
-  background: #0b1018;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 7px;
+  background: #0a0f17;
   border: 1px solid rgba(255, 255, 255, 0.1);
   flex-shrink: 0;
 }
 .dnw-lamp {
-  width: 11px;
-  height: 11px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   opacity: 0.22;
-  transition: opacity 0.15s ease, transform 0.15s ease;
 }
 .dnw-lamp.red { background: #ff453a; }
 .dnw-lamp.yellow { background: #ffd60a; }
 .dnw-lamp.green { background: #30d158; }
-.dnw-lamp.lit {
-  opacity: 1;
-  transform: scale(1.12);
-}
-.dnw-lamp.red.lit { box-shadow: 0 0 10px #ff453a; }
-.dnw-lamp.yellow.lit { box-shadow: 0 0 10px #ffd60a; }
-.dnw-lamp.green.lit { box-shadow: 0 0 10px #30d158; }
+.dnw-lamp.lit { opacity: 1; }
+.dnw-lamp.red.lit { box-shadow: 0 0 8px #ff453a; }
+.dnw-lamp.yellow.lit { box-shadow: 0 0 8px #ffd60a; }
+.dnw-lamp.green.lit { box-shadow: 0 0 8px #30d158; }
 
 .dnw-sig-info {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 .dnw-sig-top {
   display: flex;
@@ -458,6 +452,7 @@ const hasUrgent = computed(() =>
   gap: 6px;
 }
 .dnw-sig-name {
+  font-size: 12px;
   font-weight: 700;
   color: #f8fafc;
   white-space: nowrap;
@@ -472,153 +467,90 @@ const hasUrgent = computed(() =>
 }
 .dnw-sig-advice {
   margin: 0;
-  font-size: 11.5px;
-  line-height: 1.35;
+  font-size: 11px;
+  line-height: 1.3;
   color: #e2e8f0;
 }
 .dnw-enforce-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   align-self: flex-start;
-  margin-top: 2px;
-  padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
+  margin-top: 1px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
   font-weight: 700;
   background: rgba(56, 189, 248, 0.2);
   color: #7dd3fc;
-  border: 1px solid rgba(56, 189, 248, 0.4);
 }
 .dnw-sig-timer {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
-  min-width: 42px;
-  padding: 4px 6px;
-  border-radius: 8px;
+  gap: 1px;
+  min-width: 36px;
+  padding: 4px 5px;
+  border-radius: 7px;
   background: rgba(9, 13, 21, 0.72);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
-.dnw-sig-timer b {
-  font-size: 20px;
-  line-height: 1.05;
-}
-.dnw-sig-timer small {
-  font-size: 10px;
-  opacity: 0.78;
-}
+.dnw-sig-timer b { font-size: 18px; line-height: 1; }
+.dnw-sig-timer small { font-size: 10px; opacity: 0.78; }
 .dnw-sig-timer.red { color: #ff6b6b; }
 .dnw-sig-timer.yellow { color: #ffd43b; }
 .dnw-sig-timer.green { color: #4ade80; }
 
-.dnw-signal-idle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 9px;
-  border-radius: 8px;
-  background: rgba(30, 41, 59, 0.5);
-  color: #94a3b8;
-  font-size: 11.5px;
-}
-.dnw-dot-idle {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #38bdf8;
-  flex-shrink: 0;
-}
-
-/* 实时预警卡片 */
 .dnw-alerts {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 .dnw-alert-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 7px 9px;
+  gap: 7px;
+  padding: 6px 8px;
   border-radius: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(30, 41, 59, 0.58);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(30, 41, 59, 0.56);
 }
-.dnw-alert-row.danger {
-  background: rgba(153, 27, 27, 0.34);
-  border-color: rgba(248, 113, 113, 0.52);
-  color: #fecaca;
-}
-.dnw-alert-row.warn {
-  background: rgba(146, 64, 14, 0.30);
-  border-color: rgba(251, 191, 36, 0.45);
-  color: #fef08a;
-}
-.dnw-alert-row.ok {
-  background: rgba(20, 83, 45, 0.30);
-  border-color: rgba(74, 222, 128, 0.42);
-  color: #bbf7d0;
-}
-.dnw-row-ico {
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-.dnw-row-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.dnw-row-text strong {
-  font-size: 12px;
-  color: #f8fafc;
-}
-.dnw-row-text small {
-  font-size: 11px;
-  line-height: 1.35;
-  color: rgba(226, 232, 240, 0.88);
-}
+.dnw-alert-row.danger { background: rgba(153, 27, 27, 0.34); border-color: rgba(248, 113, 113, 0.50); color: #fecaca; }
+.dnw-alert-row.warn { background: rgba(146, 64, 14, 0.28); border-color: rgba(251, 191, 36, 0.42); color: #fef08a; }
+.dnw-alert-row.ok { background: rgba(20, 83, 45, 0.28); border-color: rgba(74, 222, 128, 0.40); color: #bbf7d0; }
+.dnw-row-ico { margin-top: 2px; flex-shrink: 0; }
+.dnw-row-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.dnw-row-text strong { font-size: 11.5px; color: #f8fafc; line-height: 1.3; }
+.dnw-row-text small { font-size: 10.5px; line-height: 1.3; color: rgba(226, 232, 240, 0.84); }
 
-/* 最近提示记录 */
 .dnw-history {
   border-top: 1px solid rgba(148, 163, 184, 0.15);
-  padding-top: 6px;
+  padding-top: 5px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-.dnw-hist-label {
-  font-size: 10.5px;
-  color: #94a3b8;
-  letter-spacing: 0.04em;
-}
 .dnw-hist-row {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  font-size: 11px;
-  line-height: 1.35;
+  gap: 5px;
+  font-size: 10.5px;
+  line-height: 1.3;
   color: #cbd5e1;
 }
 .dnw-hist-tag {
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   flex-shrink: 0;
 }
-.dnw-hist-tag.danger { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
-.dnw-hist-tag.warn { background: rgba(245, 158, 11, 0.25); color: #fde68a; }
+.dnw-hist-tag.danger { background: rgba(239, 68, 68, 0.24); color: #fca5a5; }
+.dnw-hist-tag.warn { background: rgba(245, 158, 11, 0.24); color: #fde68a; }
 .dnw-hist-tag.ok { background: rgba(34, 197, 94, 0.24); color: #86efac; }
 .dnw-hist-tag.info { background: rgba(56, 189, 248, 0.22); color: #bae6fd; }
-.dnw-hist-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.dnw-hist-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @keyframes dnw-pulse {
   0%, 100% { opacity: 1; }

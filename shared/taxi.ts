@@ -26,6 +26,8 @@ export interface DriverLicenseViolation {
   detail: string
   points: number
   fine: number
+  /** 罚款缴纳状态（默认在首页信息中心确认缴纳；旧档无此字段视为已扣款 paid） */
+  fineStatus?: 'unpaid' | 'paid' | 'waived'
 }
 
 export interface DriverLicenseState {

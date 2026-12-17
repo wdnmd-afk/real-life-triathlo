@@ -21,6 +21,7 @@ export default defineConfig({
       server.middlewares.use('/api/delivery', api.handleDelivery)
       server.middlewares.use('/api/shop', api.handleShop)
       server.middlewares.use('/api/taxi', api.handleTaxi)
+      server.middlewares.use('/api/inbox', api.handleInbox)
       server.middlewares.use('/api/art', art.handle)
       server.httpServer?.once('close', api.close)
       // 监听服务端规则源码变动时自动重启 Vite，避免前端已热更新而后端仍运行旧规则导致 422
